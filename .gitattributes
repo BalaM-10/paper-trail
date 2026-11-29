@@ -1,0 +1,40 @@
+# Every text file is stored with LF and checked out with LF, on every system,
+# whatever core.autocrlf says. The tests compare files byte for byte (no carriage
+# returns in the installer's assets, the README table, the demo record), so a
+# Windows checkout must not turn LF into CRLF.
+* text=auto eol=lf
+
+# Named so they are text even if git's guess would say otherwise.
+*.py       text eol=lf
+*.md       text eol=lf
+*.json     text eol=lf
+*.jsonl    text eol=lf
+*.toml     text eol=lf
+*.txt      text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+*.ts       text eol=lf
+*.tsx      text eol=lf
+*.css      text eol=lf
+*.html     text eol=lf
+*.svg      text eol=lf
+.gitignore     text eol=lf
+.gitattributes text eol=lf
+LICENSE    text eol=lf
+
+# Binary: never converted, never diffed as text.
+*.bin   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.eot   binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.webp  binary
+*.pdf   binary
+*.zip   binary
+*.gz    binary

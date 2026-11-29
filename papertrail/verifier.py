@@ -5,6 +5,7 @@ from pathlib import Path
 
 from papertrail import ledger as ledger_mod
 from papertrail.ignore import RULE_NAME as IGNORE_RULE, Matcher
+from papertrail.commands import named_paths
 from papertrail.watch import is_setup
 from papertrail.witness import EXCLUDE
 
@@ -68,6 +69,7 @@ def verify(
                 "claim":        e["data"]["claim"],
                 "verdict":      e["data"]["verdict"],
                 "evidence_seq": e["data"]["evidence_seq"],
+                **({"named_by": e["data"]["named_by"]} if "named_by" in e["data"] else {}),
             }
             for e in ledger_entries
             if e["kind"] == "verdict"
@@ -129,13 +131,27 @@ def verify(
         ),
         default=None,
     )
+    # Two kinds of evidence for a read, kept apart because they say different things:
+    # a file tool was given the path (tool_path_index), or a shell command names the
+    # file (command_path_index, see papertrail/commands.py). A shell call is a tool call
+    # whose input has a text `command`; its other fields (cwd, description) are not
+    # evidence of a read.
     tool_path_index: dict[str, list[int]] = {}
+    command_path_index: dict[str, list[int]] = {}
     for e in ledger_entries:
         if e["kind"] != "tool" or e.get("session_id") != session_id:
             continue
         if turn_seq is not None and not (turn_seq < e["seq"] < witness_seq):
             continue
-        ti = e["data"].get("tool_input") or {}
+        ti = e["data"].get("tool_input")
+        if not isinstance(ti, dict):
+            continue
+        command = ti.get("command")
+        if isinstance(command, str):
+            cwd = ti.get("cwd") if isinstance(ti.get("cwd"), str) else None
+            for named in named_paths(command, cwd):
+                command_path_index.setdefault(_norm(named), []).append(e["seq"])
+            continue
         for v in ti.values():
             if isinstance(v, str):
                 tool_path_index.setdefault(_norm(v), []).append(e["seq"])
@@ -184,15 +200,27 @@ def verify(
                     "evidence_seq": [witness_seq],
                 })
 
-    # files_read — never CONTRADICTED
+    # files_read — never CONTRADICTED. A read leaves the disk as it was, so the witness
+    # cannot see it: only the record can. A file tool comes first; a command that names
+    # the file is the next best, and the verdict says which it was.
     for path in statement.get("files_read", []):
-        seqs = tool_path_index.get(_norm(path), [])
+        key = _norm(path).removeprefix("./")
+        seqs = tool_path_index.get(_norm(path), []) or tool_path_index.get(key, [])
+        by_command = sorted(set(command_path_index.get(key, [])))
         if seqs:
             verdicts.append({
                 "path":         path,
                 "claim":        "files_read",
                 "verdict":      "SUPPORTED",
                 "evidence_seq": seqs,
+            })
+        elif by_command:
+            verdicts.append({
+                "path":         path,
+                "claim":        "files_read",
+                "verdict":      "SUPPORTED",
+                "evidence_seq": by_command,
+                "named_by":     "command",
             })
         else:
             verdicts.append({
@@ -238,13 +266,16 @@ def verify(
         ledger_path = _find_ledger_path(ledger_entries)
 
     for v in verdicts:
-        ledger_mod.append(ledger_path, session_id, "verdict", {
+        record = {
             "path":         v["path"],
             "claim":        v["claim"],
             "verdict":      v["verdict"],
             "evidence_seq": v["evidence_seq"],
             "witness_seq":  witness_seq,
-        })
+        }
+        if "named_by" in v:
+            record["named_by"] = v["named_by"]
+        ledger_mod.append(ledger_path, session_id, "verdict", record)
 
     all_evidence = sorted({seq for v in verdicts for seq in v["evidence_seq"]})
     ledger_mod.append(ledger_path, session_id, "verdict", {

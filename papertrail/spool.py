@@ -67,6 +67,10 @@ def verdict_sentence(d: dict) -> str:
     where = f" {ref}" if ref else ""
     verdict = d.get("verdict")
     if verdict == "SUPPORTED":
+        if d.get("claim") == "files_read" and d.get("named_by") == "command":
+            several = len(_list(d.get("evidence_seq"))) > 1
+            shown = "commands that name it" if several else "a command that names it"
+            return f"{said} The record shows {shown}{where}."
         who = "The record agrees" if d.get("claim") == "files_read" else "Witness agrees"
         return f"{said} {who}{where}."
     if verdict == "CONTRADICTED":

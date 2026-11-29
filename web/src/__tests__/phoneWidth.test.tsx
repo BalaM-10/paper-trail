@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
@@ -17,8 +18,12 @@ import { auditWidth, parseRules } from "./layoutAudit";
 
 const SCREEN = 375;
 
+// Built from this file's own folder. In the jsdom environment Vite rewrites
+// new URL("../styles/x.css", import.meta.url), and that form read this test file instead.
+const STYLES = join(dirname(fileURLToPath(import.meta.url)), "..", "styles");
+
 function sheet(name: string): string {
-  return readFileSync(fileURLToPath(new URL(`../styles/${name}`, import.meta.url)), "utf8");
+  return readFileSync(join(STYLES, name), "utf8");
 }
 const SHEETS = [sheet("paper.css"), sheet("stamps.css"), sheet("print.css")];
 
@@ -96,6 +101,51 @@ describe("nothing is wider than a 375 px screen", () => {
   });
 });
 
+describe("the audit looks only at what is shown on screen", () => {
+  it("skips the print-only report, which is display: none on screen", () => {
+    const report = document.querySelector(".print-report")!;
+    expect(report).not.toBeNull();
+    expect(report.textContent!.length).toBeGreaterThan(0);
+    // make the report far too wide: it is still not on screen, so nothing is found
+    expect(auditWidth(document.body, [...SHEETS, ".print-report p { white-space: nowrap; }"], SCREEN)).toEqual([]);
+    // shown on screen, the same report is found at once
+    const shown = auditWidth(document.body, [...SHEETS, ".print-report { display: block; } .print-report p { white-space: nowrap; }"], SCREEN);
+    expect(shown.some((o) => o.path.includes("print-report"))).toBe(true);
+  });
+
+  it("skips an element with the hidden attribute", () => {
+    const wide = document.createElement("p");
+    wide.textContent = "x".repeat(400);
+    wide.style.whiteSpace = "nowrap";
+    document.body.appendChild(wide);
+    expect(auditWidth(document.body, SHEETS, SCREEN).length).toBeGreaterThan(0);
+    wide.setAttribute("hidden", "");
+    expect(auditWidth(document.body, SHEETS, SCREEN)).toEqual([]);
+    wide.remove();
+  });
+
+  it("reads a style sheet with @charset, @import, @font-face, @keyframes and @supports", () => {
+    const css = `@charset "utf-8";
+      @import url("fonts.css") screen;
+      @font-face { font-family: X; src: url(x.woff2); }
+      @keyframes spin { from { width: 1px; } to { width: 2px; } }
+      .a { width: 10px; }
+      @supports (display: grid) { .b { width: 20px; } }
+      @media print { .c { width: 30px; } }
+      @media (max-width: 640px) { .d { width: 40px; } }`;
+    const rules = parseRules(css, SCREEN);
+    expect(rules.map((r) => r.selector)).toEqual([".a", ".b", ".d"]);
+    expect(rules.map((r) => r.decls.width)).toEqual(["10px", "20px", "40px"]);
+  });
+
+  it("reads the real style sheets, not some other file", () => {
+    expect(SHEETS[0]).toContain(".paper-roll");
+    expect(SHEETS[1]).toContain(".stamp");
+    expect(SHEETS[2]).toContain(".print-report");
+    expect(parseRules(SHEETS[2], SCREEN).find((r) => r.selector === ".print-report")?.decls.display).toBe("none");
+  });
+});
+
 describe("the audit does notice a page that is too wide", () => {
   const audit = (extra: string) => auditWidth(document.body, [...SHEETS, extra], SCREEN);
 
@@ -122,6 +172,12 @@ describe("the audit does notice a page that is too wide", () => {
   it("notices a long word that cannot be broken", () => {
     const found = audit(".print-line__text { overflow-wrap: normal; word-break: normal; } .print-line--setup .print-line__text { font-size: 2rem; }");
     expect(found.length).toBeGreaterThan(0);
+  });
+
+  it("notices a printed line cut off at the paper's edge, although the paper clips it", () => {
+    // .paper-roll clips sideways, so the page does not scroll; the end of the line is lost instead
+    const found = audit(".print-line--setup .print-line__text { white-space: nowrap; }");
+    expect(found.some((o) => o.path.includes("print-line"))).toBe(true);
   });
 
   it("does not blame a box that clips what is inside it", () => {

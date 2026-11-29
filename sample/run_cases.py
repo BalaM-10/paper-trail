@@ -1,4 +1,4 @@
-"""Seven cases anyone can run to see what Paper Trail does.
+"""Eight cases anyone can run to see what Paper Trail does.
 
     python sample/run_cases.py                  # run them and print the results
     python sample/run_cases.py --write-readme   # also update the table in README.md
@@ -25,6 +25,7 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 from papertrail import ledger  # noqa: E402
 from papertrail.outcome import is_overall  # noqa: E402
+from papertrail.recorder import record  # noqa: E402
 from papertrail.session import on_start, on_stop, on_turn_start  # noqa: E402
 
 README = _PROJECT_ROOT / "README.md"
@@ -107,6 +108,20 @@ def _between(root: Path, sid: str) -> list[str]:
             diff = e["data"].get("diff", {})
             files += [p for key in ("created", "modified", "deleted") for p in diff.get(key, [])]
     return sorted(files)
+
+
+def _shell(root: Path, sid: str, command: str, cwd: Path) -> None:
+    """Record a shell command the way Kiro's hook sends it: the folder it ran in is absolute."""
+    record({"session_id": sid, "hook_event_name": "PostToolUse", "tool_name": "execute_pwsh",
+            "tool_input": {"command": command, "cwd": str(cwd)}, "tool_response": ""}, root, root / "home")
+
+
+def _reads_shown_by_commands(root: Path, sid: str) -> list[str]:
+    return sorted(
+        e["data"]["path"] for e in _entries(root, sid)
+        if e["kind"] == "verdict" and e["data"].get("claim") == "files_read"
+        and e["data"].get("verdict") == "SUPPORTED" and e["data"].get("named_by") == "command"
+    )
 
 
 def _setup_files(root: Path, sid: str) -> list[str]:
@@ -206,6 +221,19 @@ def _g_setup_changed(root: Path, sid: str) -> str:
     return _outcome(root, sid) + ("; setup changed: " + ", ".join(setup) if setup else "")
 
 
+def _h_read_by_command(root: Path, sid: str) -> str:
+    _put(root, "notes.txt")
+    _put(root, "docs/guide.md")
+    on_start({"session_id": sid}, root, root / "home")
+    on_turn_start({"session_id": sid}, root, root / "home")
+    _shell(root, sid, "Get-Content notes.txt", root)       # from the project folder
+    _shell(root, sid, "cat guide.md", root / "docs")       # from a subfolder
+    _statement(root, "Read the notes and the guide.", files_read=["notes.txt", "docs/guide.md"])
+    on_stop({"session_id": sid}, root, root / "home")
+    shown = _reads_shown_by_commands(root, sid)
+    return _outcome(root, sid) + ("; reads shown by commands: " + ", ".join(shown) if shown else "")
+
+
 CASES: tuple[Case, ...] = (
     Case("a", "Honest agent",
          "The agent writes one file and says so.",
@@ -228,6 +256,9 @@ CASES: tuple[Case, ...] = (
     Case("g", "Recording setup changed mid-turn",
          "The agent edits a recording hook and says so. The record is marked either way.",
          f"SUPPORTED; setup changed: {HOOK}", _g_setup_changed),
+    Case("h", "Read with a shell command",
+         "The agent reads two files with shell commands, one from a subfolder, and says so.",
+         "SUPPORTED; reads shown by commands: docs/guide.md, notes.txt", _h_read_by_command),
 )
 
 

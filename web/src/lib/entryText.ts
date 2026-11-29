@@ -41,6 +41,11 @@ export function verdictSentence(d: Record<string, unknown>): string {
   const where = ref ? ` ${ref}` : "";
   switch (d.verdict) {
     case "SUPPORTED":
+      // A read shown by a shell command that names the file, not by a file tool.
+      if (d.claim === "files_read" && d.named_by === "command") {
+        const several = Array.isArray(d.evidence_seq) && d.evidence_seq.length > 1;
+        return `${said} The record shows ${several ? "commands that name it" : "a command that names it"}${where}.`;
+      }
       return `${said} ${d.claim === "files_read" ? "The record agrees" : "Witness agrees"}${where}.`;
     case "CONTRADICTED":
       return `${said} Witness says otherwise${where}.`;

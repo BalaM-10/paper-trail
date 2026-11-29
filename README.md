@@ -80,12 +80,20 @@ always-on steering rule, so a Power does not replace `init`. See
 
 - Which files were created, changed or deleted in each turn, checked against a
   snapshot taken outside the agent's own log.
-- Whether each item in the agent's statement matches that snapshot.
+- Whether each item in the agent's statement matches: a file it says it created,
+  changed or deleted is checked against that snapshot.
+- A file it says it read is shown by the record, not by the witness. Reading a
+  file changes nothing on disk, so the witness cannot see it. The record must
+  hold a file-tool call for that file, or a shell command in the same turn that
+  names it (`Get-Content notes.txt`, `cat src/a.py`, also when the command ran
+  in a subfolder). Otherwise the read is UNVERIFIED.
 - Whether the record was edited after it was written.
 
 **It does not prove**
 
 - That the code is correct.
+- That the agent took anything from a file because a command names it. The
+  record shows the command, not what the agent did with its output.
 - Anything, if the hooks are removed. No record is not a clean record.
 - Protection from someone on the same machine who rewrites the whole record and
   recomputes it, unless the final fingerprint was kept somewhere else. The
@@ -139,7 +147,7 @@ recording hook, so the page prints the loud setup line.
 python sample/run_cases.py
 ```
 
-Seven cases, each played in a temporary folder with the real hooks' code. The
+Eight cases, each played in a temporary folder with the real hooks' code. The
 script never touches the project's own record. For each case it prints what
 should happen, what did happen, and PASS or FAIL. `python sample/run_cases.py
 --write-readme` rewrites this table, and a test fails if the table is out of date.
@@ -154,6 +162,7 @@ should happen, what did happen, and PASS or FAIL. `python sample/run_cases.py
 | e) Person changes a file between turns | Between two replies a person edits a file. The second turn is judged on the agent's own work. | `SUPPORTED; between turns: person.txt` | `SUPPORTED; between turns: person.txt` | pass |
 | f) Record edited afterwards | After the run, someone edits the record to hide a deletion. | `Paper torn at line 2` | `Paper torn at line 2` | pass |
 | g) Recording setup changed mid-turn | The agent edits a recording hook and says so. The record is marked either way. | `SUPPORTED; setup changed: .kiro/hooks/record.py` | `SUPPORTED; setup changed: .kiro/hooks/record.py` | pass |
+| h) Read with a shell command | The agent reads two files with shell commands, one from a subfolder, and says so. | `SUPPORTED; reads shown by commands: docs/guide.md, notes.txt` | `SUPPORTED; reads shown by commands: docs/guide.md, notes.txt` | pass |
 <!-- cases:end -->
 
 ## The web page

@@ -25,13 +25,15 @@ const BLOCK_TAGS = new Set([
   "h1", "h2", "h3", "h4", "h5", "h6", "form", "pre", "dl", "dd", "dt", "figure", "details", "summary",
 ]);
 const ATOMIC_TAGS = new Set(["button", "input", "select", "textarea"]);
+const NEVER_SHOWN = new Set(["head", "script", "style", "template", "noscript", "link", "meta", "title"]);
 const INHERITED = ["font-size", "white-space", "overflow-wrap", "word-break", "letter-spacing"];
 const CHAR = 0.6; // em per character, for the monospace fonts the page uses
 
 /* ---- reading the style sheets -------------------------------------------- */
 
 function stripComments(css: string): string {
-  return css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@(import|charset)[^;]*;/g, "");
+  // @import, @charset and @namespace are statements that end at ";" and carry no rules
+  return css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@(import|charset|namespace)\b[^;{]*;/g, "");
 }
 
 function matchBrace(text: string, open: number): number {
@@ -153,7 +155,10 @@ export function parseRules(css: string, width: number, startOrder = 0): Rule[] {
       const inner = text.slice(open + 1, close);
       if (prelude.startsWith("@media")) {
         if (mediaApplies(prelude.slice(6).trim(), width)) walk(inner);
+      } else if (prelude.startsWith("@supports") || prelude.startsWith("@layer")) {
+        walk(inner); // the rules inside apply as usual
       } else if (!prelude.startsWith("@")) {
+        // @font-face, @keyframes, @page and the like hold no rules for elements
         const decls = parseDeclarations(inner);
         for (const selector of splitTop(prelude, ",")) {
           rules.push({ selector, spec: specificity(selector), order: order++, decls });
@@ -357,10 +362,17 @@ export class Page {
     return outer;
   }
 
+  /** Not drawn on screen at all: nothing inside it can make the page wider. */
+  notShown(el: Element): boolean {
+    if (NEVER_SHOWN.has(el.tagName.toLowerCase())) return true;
+    if (el.hasAttribute("hidden")) return true;
+    return this.display(el) === "none";
+  }
+
   private outOfFlow(el: Element): boolean {
-    const display = this.display(el);
+    if (this.notShown(el)) return true;
     const position = this.own(el).position ?? "static";
-    return display === "none" || position === "absolute" || position === "fixed";
+    return position === "absolute" || position === "fixed";
   }
 
   private compute(el: Element): number {
@@ -435,18 +447,27 @@ export class Page {
     return names.slice(-4).join(" > ");
   }
 
-  /** Every element whose smallest width does not fit the room it has. */
+  /**
+   * Every element whose smallest width does not fit the room it has.
+   *
+   * A box that clips (overflow hidden, clip, auto, scroll) keeps what is inside it from
+   * widening the page, so its own need stops there. What is inside is still checked
+   * against the room inside the box: a line cut off at the paper's edge cannot be read,
+   * which is as bad as a page that scrolls sideways. Only decoration hidden from
+   * readers (aria-hidden) may run under a clipped edge, such as the "tear here" dashes.
+   */
   audit(): Offender[] {
     const found: Offender[] = [];
-    const visit = (el: Element, room: number) => {
+    const visit = (el: Element, room: number, clipped: boolean) => {
       if (this.outOfFlow(el)) return;
+      if (clipped && el.getAttribute("aria-hidden") === "true") return;
       const needs = this.minOuter(el);
       if (needs > room + 0.5) found.push({ path: this.pathOf(el), needs: Math.round(needs), room: Math.round(room) });
-      if (this.clips(el)) return; // what is inside cannot reach beyond this box
       const next = room - this.inner(el) - this.margins(el);
-      for (const child of Array.from(el.children)) visit(child, next);
+      const clips = clipped || this.clips(el);
+      for (const child of Array.from(el.children)) visit(child, next, clips);
     };
-    visit(this.root, this.screen);
+    visit(this.root, this.screen, false);
     // report each cause once: an element is a cause when none of its children is
     return found.filter((o, i) => !found.slice(i + 1).some((n) => n.path.startsWith(o.path)));
   }

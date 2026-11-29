@@ -67,21 +67,30 @@ def test_absolute_path_in_data_is_sanitised(tmp_path):
 
     # The raw ledger line must not contain str(tmp_path) or the home dir string.
     line = ledger.read_text(encoding='utf-8').strip()
-    assert str(tmp_path).replace('\\', '/').lower() not in line.lower(), \
-        "tmp_path leaked into the ledger line"
-    home_str = str(Path.home()).replace('\\', '/').lower()
-    assert home_str not in line.lower(), "home dir leaked into the ledger line"
+    assert not _leaks(line, tmp_path), "tmp_path leaked into the ledger line"
+    assert not _leaks(line, Path.home()), "home dir leaked into the ledger line"
 
 
-def test_absolute_path_sanitised_regardless_of_cwd(tmp_path, monkeypatch):
+def _leaks(line: str, folder: Path) -> bool:
+    """
+    True if the folder appears in a raw ledger line in any spelling: as it is, with
+    forward slashes, or with the doubled backslashes JSON text uses on Windows.
+    """
+    text = line.lower()
+    raw = str(folder).lower()
+    return any(form in text for form in {raw, raw.replace('\\', '/'), raw.replace('\\', '\\\\')})
+
+
+def test_absolute_path_sanitised_regardless_of_cwd(tmp_path, tmp_path_factory, monkeypatch):
     """AC1.1d (cwd variant): result is the same regardless of working directory."""
     ledger = tmp_path / '.papertrail' / 'ledger.jsonl'
     abs_path = str(tmp_path / 'subdir' / 'file.txt')
 
-    # Change cwd to something completely unrelated (drive root always exists on Windows).
-    import os
-    drive_root = os.path.splitdrive(str(tmp_path))[0] + '\\'
-    monkeypatch.chdir(drive_root)
+    # Change cwd to a real folder that is neither the project nor inside it, on any system.
+    elsewhere = tmp_path_factory.mktemp('unrelated-cwd')
+    assert tmp_path not in elsewhere.parents and elsewhere not in tmp_path.parents
+    monkeypatch.chdir(elsewhere)
+    assert Path.cwd().resolve() == elsewhere.resolve()
 
     entry = append(ledger, 'sess-1', 'tool', {'path': abs_path})
 
@@ -90,8 +99,8 @@ def test_absolute_path_sanitised_regardless_of_cwd(tmp_path, monkeypatch):
         f"cwd change broke sanitisation, got: {stored_path!r}"
 
     line = ledger.read_text(encoding='utf-8').strip()
-    assert str(tmp_path).replace('\\', '/').lower() not in line.lower(), \
-        "tmp_path leaked into ledger when cwd was changed"
+    assert not _leaks(line, tmp_path), "tmp_path leaked into ledger when cwd was changed"
+    assert not _leaks(line, elsewhere), "the working folder leaked into the ledger"
 
 
 # ---------------------------------------------------------------------------

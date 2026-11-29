@@ -194,12 +194,11 @@ def test_case_different_path_matches(tmp_path):
     stmt = _make_statement(tmp_path, sid, files_created=["src/foo.py"], witness_seq=stop["seq"])
     result = _run_verify(tmp_path, stmt, sid)
     v = result["verdicts"][0]
-    # On Windows: SUPPORTED; on other platforms: CONTRADICTED (case sensitive).
+    # The verifier ignores letter case on Windows only (papertrail/verifier.py, _norm).
+    # Elsewhere "src/foo.py" and "Src/Foo.py" are two different files, on macOS too.
     import sys
-    if sys.platform == "win32":
-        assert v["verdict"] == "SUPPORTED"
-    else:
-        assert v["verdict"] in ("SUPPORTED", "CONTRADICTED")
+    expected = "SUPPORTED" if sys.platform == "win32" else "CONTRADICTED"
+    assert v["verdict"] == expected
 
 
 # ---------------------------------------------------------------------------

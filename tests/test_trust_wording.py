@@ -44,6 +44,16 @@ def test_what_this_proves_and_what_it_doesnt():
         assert phrase in text, phrase
 
 
+def test_a_read_is_shown_by_the_record_not_by_the_witness():
+    proves = _section("What this proves, and what it doesn't")
+    it_proves = _flat(proves.split("**It does not prove**")[0])
+    assert "A file it says it read is shown by the record, not by the witness." in it_proves
+    assert "a shell command in the same turn that names it" in it_proves
+    assert "Otherwise the read is UNVERIFIED." in it_proves
+    it_does_not = _flat(proves.split("**It does not prove**")[1])
+    assert "because a command names it" in it_does_not
+
+
 def test_the_statement_and_what_the_record_keeps_are_said_plainly():
     text = _flat(README)
     assert "The statement is a structured list of files, checked exactly, with no AI judging the result." in text
