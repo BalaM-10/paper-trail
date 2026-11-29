@@ -8,7 +8,7 @@ import { demoText, ok } from "./demo";
 import { auditWidth, parseRules } from "./layoutAudit";
 
 /*
-  The page at 375 px wide (a small phone): all ten keys on the printer, EXCEPTIONS ONLY on,
+  The page at 375 px wide (a small phone): all twelve keys on the printer, EXCEPTIONS ONLY on,
   and the recording-setup line showing. Nothing may be wider than the screen.
 
   jsdom has no layout, so the widths come from layoutAudit.ts, which reads the real style
@@ -52,10 +52,11 @@ const describeAll = (offenders: ReturnType<typeof auditWidth>) =>
   offenders.map((o) => `${o.path} needs ${o.needs}px of ${o.room}px`).join("\n");
 
 describe("the page is set up as asked", () => {
-  it("has all ten keys, EXCEPTIONS ONLY down and the setup line showing", () => {
+  it("has all twelve keys, EXCEPTIONS ONLY down and the setup line showing", () => {
     const keys = Array.from(document.querySelectorAll<HTMLButtonElement>(".printer .key"));
     expect(keys.map((k) => k.textContent)).toEqual([
-      "Play", "Feed", "Skip to end", "Slow", "Normal", "Fast", "Tamper", "Restore", "Exceptions only", "Tear off report",
+      "Play", "Feed", "Skip to end", "Slow", "Normal", "Fast", "Tamper", "Restore", "Exceptions only", "Sound", "Tour",
+      "Tear off report",
     ]);
     expect(screen.getByRole("button", { name: "Exceptions only" })).toHaveAttribute("aria-pressed", "true");
     const loud = document.querySelector(".print-line--setup .print-line__text")!;
@@ -154,7 +155,7 @@ describe("the audit does notice a page that is too wide", () => {
     expect(found.some((o) => o.path.includes(".key"))).toBe(true);
   });
 
-  it("notices the ten keys in one row that does not wrap", () => {
+  it("notices the twelve keys in one row that does not wrap", () => {
     const found = audit(".printer__keys, .key-group { flex-wrap: nowrap; }");
     expect(found.length).toBeGreaterThan(0);
     expect(found.map((o) => o.path).join()).toMatch(/printer__keys|key-group/);

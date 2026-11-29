@@ -1,10 +1,10 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BuildTotals } from "./components/BuildTotals";
 import { ChainStatus } from "./components/ChainStatus";
 import { Footer } from "./components/Footer";
 import { ExceptionNotes } from "./components/ExceptionNotes";
 import { ExceptionsKey } from "./components/ExceptionsKey";
-import { GhostClerk } from "./components/GhostClerk";
+import { GhostClerk, type TourView } from "./components/GhostClerk";
 import { Header } from "./components/Header";
 import { InkFilters } from "./components/InkFilters";
 import { LiveIndicator } from "./components/LiveIndicator";
@@ -15,16 +15,22 @@ import { PrintReport } from "./components/PrintReport";
 import { RecordSwitch } from "./components/RecordSwitch";
 import { ReplayControls } from "./components/ReplayControls";
 import { SessionList } from "./components/SessionList";
+import { ShowKeys } from "./components/ShowKeys";
 import { TamperKeys } from "./components/TamperKeys";
 import { TearOffButton } from "./components/TearOffButton";
 import { useChainCheck } from "./hooks/useChainCheck";
 import { POLL_MS, useEntries, type View } from "./hooks/useEntries";
 import { useFreshLine } from "./hooks/useFreshLine";
-import { useReplay } from "./hooks/useReplay";
+import { useAutoStart } from "./hooks/useAutoStart";
+import { usePrinterSounds } from "./hooks/usePrinterSounds";
+import { useReducedMotion } from "./hooks/useReducedMotion";
+import { SPEEDS, useReplay } from "./hooks/useReplay";
 import type { Entry } from "./lib/chainCheck";
 import { fingerprintText, rollSetupChanged } from "./lib/entryText";
 import { exceptionsOnly } from "./lib/exceptions";
 import { splitRolls, turnLabel } from "./lib/rolls";
+import { audioConstructor, createSounder, soundAvailable, type Sounder } from "./lib/sound";
+import { stopLabel, tourStops } from "./lib/tour";
 import { synthesiseUndeclared } from "./lib/synthesiseUndeclared";
 
 const NO_ENTRIES: Entry[] = [];
@@ -40,6 +46,15 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
   const [tamperTarget, setTamperTarget] = useState<number | null>(null);
   // EXCEPTIONS ONLY: show only the lines that need a look. It only changes what is shown.
   const [onlyExceptions, setOnlyExceptions] = useState(false);
+  // The guided tour: which stop the clerk is at, or null.
+  const [tourStop, setTourStop] = useState<number | null>(null);
+  // Sound is off until the visitor presses SOUND. Nothing else turns it on.
+  const [soundOn, setSoundOn] = useState(false);
+  const [sounder, setSounder] = useState<Sounder | null>(null);
+  const canPlaySound = useMemo(soundAvailable, []);
+  const reducedMotion = useReducedMotion();
+  const nextRef = useRef<HTMLButtonElement>(null);
+  const tourKeyRef = useRef<HTMLButtonElement>(null);
 
   // The static demo opens on the interesting session: the one that is CONTRADICTED.
   const demoDefault =
@@ -59,13 +74,50 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
   );
   const lines = filtered.shown;
   // A different filter is a different paper: the replay starts again from the top.
-  const replay = useReplay(lines.length, selected === null ? null : `${selected}|${onlyExceptions}`, source === "api");
+  const paper = selected === null ? null : `${selected}|${onlyExceptions}`;
+  const replay = useReplay(lines.length, paper, source === "api");
 
   // The paper splits at the broken line, if that line is on this session's paper.
   const tearIndex =
     brokenAt === null ? -1 : lines.findIndex((l) => !l._synthetic && l.seq === brokenAt);
   const torn = tearIndex >= 0;
   const freshIndex = useFreshLine(replay.cursor, torn);
+
+  usePrinterSounds(sounder, soundOn, { paper, cursor: replay.cursor, torn }, lines);
+  useEffect(() => () => sounder?.close(), [sounder]);
+
+  function toggleSound() {
+    if (soundOn) {
+      setSoundOn(false);
+      return;
+    }
+    // Made inside the key press: browsers only let a page make sound after the visitor asks.
+    let made = sounder;
+    if (made === null) {
+      const Ctx = audioConstructor();
+      if (Ctx === null) return;
+      made = createSounder(Ctx);
+      setSounder(made);
+    }
+    made.resume();
+    setSoundOn(true);
+  }
+
+  // The tour shows the demo's rolls, so it is only offered on the static demo.
+  const stops = useMemo(() => (source === "demo" && view === "demo" ? tourStops(rolls) : []), [source, view, rolls]);
+  const stop = tourStop !== null ? stops[tourStop] ?? null : null;
+  const doneStop = useRef<number | null>(null);
+
+  // The demo starts printing by itself if nobody touches the page (never in LIVE,
+  // never with reduced motion, never once a roll is picked or the tour is on).
+  const autoStartPending = useAutoStart(
+    source === "demo" && view === "demo" && picked === null && tourStop === null &&
+      replay.state === "idle" && lines.length > 0 && !reducedMotion,
+    () => {
+      replay.setSpeed(SPEEDS.normal);
+      replay.play();
+    },
+  );
 
   function selectRoll(key: string) {
     setPicked(key);
@@ -99,6 +151,71 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
     restore();
     setTamperTarget(null);
   }
+
+  function goToStop(index: number) {
+    doneStop.current = null;
+    setTourStop(index);
+    setPicked(stops[index].rollKey);
+    setTamperTarget(null);
+  }
+
+  function startTour() {
+    if (stops.length === 0) return;
+    setOnlyExceptions(false);
+    goToStop(0);
+  }
+
+  function endTour() {
+    if (stop?.id === "tamper" && isTampered) restorePaper();
+    setTourStop(null);
+    doneStop.current = null;
+    tourKeyRef.current?.focus();
+  }
+
+  function nextStop() {
+    if (tourStop === null) return;
+    if (stop?.id === "tamper") restorePaper();
+    if (tourStop + 1 >= stops.length) endTour();
+    else goToStop(tourStop + 1);
+  }
+
+  // At each stop the clerk presses the keys himself, once, after the roll is on the printer.
+  useEffect(() => {
+    if (stop === null || tourStop === null || selected !== stop.rollKey || doneStop.current === tourStop) return;
+    doneStop.current = tourStop;
+    replay.skipToEnd();
+    if (stop.id === "tamper") tamperWithPaper();
+  });
+
+  // Each stop puts the keyboard on NEXT (only when the stop changes, never while printing).
+  useEffect(() => {
+    if (tourStop !== null) nextRef.current?.focus();
+  }, [tourStop]);
+
+  // Escape leaves the tour. The handler reads the newest endTour through a ref.
+  const endTourRef = useRef(endTour);
+  endTourRef.current = endTour;
+  const touring = tourStop !== null;
+  useEffect(() => {
+    if (!touring) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") endTourRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [touring]);
+
+  const tourView: TourView | null =
+    stop === null || tourStop === null
+      ? null
+      : {
+          label: stopLabel(tourStop, stops.length),
+          text: stop.text,
+          expression: stop.expression,
+          onNext: nextStop,
+          onEnd: endTour,
+          nextRef,
+        };
 
   // What the paper status says, in words.
   let status;
@@ -213,6 +330,8 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
               tamperTarget={tamperTarget}
               overallVerdict={selectedRoll?.overallVerdict ?? null}
               setupChanged={rollSetupChanged(sessionEntries)}
+              autoStart={autoStartPending}
+              tour={tourView}
             />
 
             <Printer
@@ -247,6 +366,15 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
               <ExceptionsKey
                 on={onlyExceptions}
                 onToggle={() => setOnlyExceptions((on) => !on)}
+              />
+              <ShowKeys
+                soundOn={soundOn}
+                soundAvailable={canPlaySound}
+                onSound={toggleSound}
+                touring={tourStop !== null}
+                canTour={stops.length > 0}
+                onTour={() => (tourStop === null ? startTour() : endTour())}
+                tourKeyRef={tourKeyRef}
               />
               <TearOffButton />
             </Printer>

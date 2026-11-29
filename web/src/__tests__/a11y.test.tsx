@@ -42,7 +42,7 @@ describe("keyboard and screen reader access", () => {
   it("every key's accessible name contains its printed label", async () => {
     await openAndPrintEverything();
     const keys = Array.from(document.querySelectorAll<HTMLButtonElement>(".key"));
-    expect(keys.length).toBe(10); // play, feed, skip to end, three speeds, tamper, restore, exceptions only, tear off
+    expect(keys.length).toBe(12); // play, feed, skip to end, three speeds, tamper, restore, exceptions only, sound, tour, tear off
     for (const key of keys) {
       const printed = key.textContent!.trim().toLowerCase();
       const name = (key.getAttribute("aria-label") ?? key.textContent!).toLowerCase();
@@ -61,10 +61,15 @@ describe("keyboard and screen reader access", () => {
       "Fast",
       "Tamper with the paper",
       "Restore",
+      "Exceptions only",
+      "Tour",
       "Tear off report",
     ]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
+    // without Web Audio (as here) the name says why SOUND cannot be pressed
+    expect(screen.getByRole("button", { name: /^Sound/ })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Sound and tour" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Speed" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Replay controls" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View on GitHub" })).toBeInTheDocument();

@@ -187,6 +187,20 @@ lines, setup lines and the line where the paper is torn. The page says how many
 lines are hidden, and "Nothing to flag in this turn." when none are left. It
 works the same on the Demo, on "How this was built" and on the live record.
 
+Left alone for 1.5 seconds, the Demo starts printing the CONTRADICTED roll by
+itself. A key press or a click before then stops that. It never starts on the
+live record, or when your system asks for reduced motion.
+
+The TOUR key has the ghost clerk walk you through four stops: an agent caught
+leaving out a deleted file, the paper tearing when a line is tampered with, a
+person's change kept apart from the agent's, and a turn where the recording
+setup changed. He picks the roll and presses the keys himself. NEXT goes on;
+END TOUR or Escape leaves at any stop.
+
+The SOUND key turns on a dot-matrix rattle for each printed line, a thump when
+a stamp lands and a rip when the paper tears. The sounds are made in the
+browser; there are no sound files. Sound is off until you press the key.
+
 The build record is published with `python sample/export_build_record.py`. It
 copies `.papertrail/ledger.jsonl` unchanged, so the fingerprints still check. It
 refuses, and lists each finding, if the record holds an absolute path, the user
@@ -242,9 +256,10 @@ Paper Trail was built with Kiro, and it records its own building.
   `paper-trail-turns` (one roll per turn, and changes between turns kept out of
   the agent's verdict), `paper-trail-ignore` (the witness skips what
   `.gitignore` and a list of common caches skip, long commands print as text,
-  long roll titles are cut to three lines) and `paper-trail-trust` (the recording
+  long roll titles are cut to three lines), `paper-trail-trust` (the recording
   setup is watched, the EXCEPTIONS ONLY key, runnable test cases, what the
-  record proves). Each has requirements, a design and tasks.
+  record proves) and `paper-trail-showtime` (the demo starts by itself, the
+  guided tour, printer sounds). Each has requirements, a design and tasks.
 - **Hooks** (`.kiro/hooks/`): `record-post-tool-use.json` and
   `record-file-delete.json` write the record; `witness-session-start.json`,
   `witness-turn-start.json` (on `UserPromptSubmit`) and `witness-stop.json` take

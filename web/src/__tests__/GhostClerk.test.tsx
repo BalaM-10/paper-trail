@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { GhostClerk, ghostFor, type Expression, type GhostInput } from "../components/GhostClerk";
+import { GhostClerk, ghostFor, type Expression, type GhostInput, type TourView } from "../components/GhostClerk";
 import { BANNED } from "./demo";
 
 const base: GhostInput = {
@@ -25,6 +25,7 @@ const STATES: [string, Partial<GhostInput>, Expression, RegExp][] = [
   ["no records yet", { source: "api", hasRecords: false, hasSession: false }, "calm", /Nothing is recorded/],
   ["no session picked", { source: "api", hasSession: false }, "calm", /Pick a session/],
   ["demo opened a session itself", { preloaded: true }, "calm", /pre-loaded the interesting session\. Press PLAY/],
+  ["demo opened a session and will print it by itself", { preloaded: true, autoStart: true }, "calm", /pre-loaded the interesting session\. It starts by itself in a moment, or press PLAY\.$/],
   ["session picked, idle", {}, "calm", /Press PLAY to start/],
   ["playing", { replayState: "playing" }, "calm", /press PAUSE/],
   ["paused", { replayState: "paused" }, "calm", /Press PLAY to continue/],
@@ -93,6 +94,56 @@ describe("when the recording setup changed", () => {
       .querySelector('[data-part="mouth"]')!
       .getAttribute("d");
     expect(mouth).not.toBe(smile);
+  });
+});
+
+describe("while he waits to start the demo by himself", () => {
+  it("says so only for the session he chose himself, before anything has printed", () => {
+    expect(say({ preloaded: false, autoStart: true }).message).toBe("Press PLAY to start. I'll stay here and watch.");
+    expect(say({ preloaded: true, autoStart: true, replayState: "playing" }).message).toMatch(/^Printing/);
+    expect(say({ preloaded: true, autoStart: false }).message).toBe(
+      "I've pre-loaded the interesting session. Press PLAY when ready.",
+    );
+  });
+});
+
+describe("on the tour", () => {
+  const tourView = (over: Partial<TourView> = {}): TourView => ({
+    label: "Stop 2 of 4",
+    text: "I've pressed TAMPER. Press NEXT and I'll press RESTORE.",
+    expression: "alarmed",
+    onNext: () => {},
+    onEnd: () => {},
+    ...over,
+  });
+
+  it("shows the stop and its words in a polite live region, in a group named Tour", () => {
+    render(<GhostClerk {...base} tour={tourView()} />);
+    const group = screen.getByRole("group", { name: "Tour" });
+    const words = group.querySelector(".tour__words")!;
+    expect(words).toHaveAttribute("aria-live", "polite");
+    expect(words).toHaveTextContent("Stop 2 of 4. I've pressed TAMPER. Press NEXT and I'll press RESTORE.");
+    expect(screen.queryByText(/Press PLAY to start/)).toBeNull(); // the usual words give way
+  });
+
+  it("NEXT and END TOUR are real buttons that call back", () => {
+    const calls: string[] = [];
+    render(<GhostClerk {...base} tour={tourView({ onNext: () => calls.push("next"), onEnd: () => calls.push("end") })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "End tour" }));
+    expect(calls).toEqual(["next", "end"]);
+  });
+
+  it("wears the stop's face, whatever the page would have made him look like", () => {
+    const { container } = render(<GhostClerk {...base} replayState="done" overallVerdict="SUPPORTED" tour={tourView({ expression: "wary" })} />);
+    expect(container.querySelector("svg")).toHaveAttribute("data-expression", "wary");
+  });
+
+  it("keeps the bubble first and his figure second", () => {
+    const { container } = render(<GhostClerk {...base} tour={tourView()} />);
+    const aside = container.querySelector("aside")!;
+    expect(aside.children[0]).toHaveClass("ghost-clerk__message");
+    expect(aside.children[1]).toHaveClass("ghost-clerk__figure");
   });
 });
 

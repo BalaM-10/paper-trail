@@ -432,7 +432,8 @@ describe("the ghost clerk in the app", () => {
 
   it("opens calm, inviting the visitor to press PLAY", async () => {
     await openDemo();
-    expect(clerk()).toHaveTextContent("I've pre-loaded the interesting session. Press PLAY when ready.");
+    // the demo starts by itself unless touched first (paper-trail-showtime, R1)
+    expect(clerk()).toHaveTextContent("I've pre-loaded the interesting session. It starts by itself in a moment, or press PLAY.");
     expect(expression()).toBe("calm");
   });
 

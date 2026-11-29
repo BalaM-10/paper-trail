@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import type { ReplayState } from "../hooks/useReplay";
 import type { Source } from "../hooks/useEntries";
 
@@ -21,6 +22,19 @@ export type GhostInput = {
   overallVerdict: string | null;
   /** This roll says the recording setup changed (in the turn, or between turns). */
   setupChanged?: boolean;
+  /** The demo will start printing by itself unless the visitor touches the page first. */
+  autoStart?: boolean;
+};
+
+/** What the clerk shows while he leads the tour. */
+export type TourView = {
+  /** "Stop 2 of 4" */
+  label: string;
+  text: string;
+  expression: Expression;
+  onNext: () => void;
+  onEnd: () => void;
+  nextRef?: Ref<HTMLButtonElement>;
 };
 
 /**
@@ -79,7 +93,9 @@ export function ghostFor(i: GhostInput): { expression: Expression; message: stri
       return {
         expression: "calm",
         message: i.preloaded
-          ? "I've pre-loaded the interesting session. Press PLAY when ready."
+          ? i.autoStart
+            ? "I've pre-loaded the interesting session. It starts by itself in a moment, or press PLAY."
+            : "I've pre-loaded the interesting session. Press PLAY when ready."
           : "Press PLAY to start. I'll stay here and watch.",
       };
     case "playing":
@@ -210,13 +226,30 @@ export function GhostSvg({ expression }: { expression: Expression }) {
 }
 
 /** The clerk, sitting on the corner of the printer with his speech bubble beside him. */
-export function GhostClerk(props: GhostInput) {
-  const { expression, message } = ghostFor(props);
+export function GhostClerk({ tour, ...props }: GhostInput & { tour?: TourView | null }) {
+  const said = ghostFor(props);
+  const expression = tour ? tour.expression : said.expression;
   return (
     <aside className="ghost-clerk" aria-label="Ghost clerk">
-      <p className="ghost-clerk__message" aria-live="polite">
-        {message}
-      </p>
+      {tour ? (
+        <div className="ghost-clerk__message ghost-clerk__message--tour" role="group" aria-label="Tour">
+          <p className="tour__words" aria-live="polite">
+            <span className="tour__stop">{tour.label}.</span> {tour.text}
+          </p>
+          <div className="tour__buttons">
+            <button type="button" className="btn btn--small" ref={tour.nextRef} onClick={tour.onNext}>
+              Next
+            </button>
+            <button type="button" className="btn btn--small" onClick={tour.onEnd}>
+              End tour
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="ghost-clerk__message" aria-live="polite">
+          {said.message}
+        </p>
+      )}
       <div className="ghost-clerk__figure">
         <div className="ghost-clerk__bob">
           <GhostSvg expression={expression} />

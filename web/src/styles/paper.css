@@ -460,6 +460,10 @@ select:focus-visible {
   border-left-color: var(--bubble-bg);
 }
 
+/* the tour: the clerk's bubble holds the stop, its words and two buttons that wrap on a phone */
+.tour__words { margin: 0; }
+.tour__stop { font-weight: bold; }
+.tour__buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.55rem; }
 .ghost-clerk__figure { flex: none; }
 .ghost-clerk__svg {
   display: block;
