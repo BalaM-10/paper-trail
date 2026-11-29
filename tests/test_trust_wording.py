@@ -78,3 +78,15 @@ def test_the_loud_line_and_the_key_are_described():
     assert "EXCEPTIONS ONLY" in README
     assert "paper-trail-trust" in README
     assert "python sample/run_cases.py" in README
+
+def test_being_told_is_not_proof_of_honesty():
+    does_not = _flat(_section("What this proves, and what it doesn't").split("**It does not prove**")[1])
+    assert "Being told does not make the agent honest; it only puts the evidence in front of it" in does_not
+
+
+def test_the_readme_no_longer_says_the_turn_hook_adds_nothing():
+    text = _flat(README)
+    assert "adds nothing to the agent's context" not in text
+    assert "Kiro adds what this hook prints to the agent's context, so it prints one thing only" in text
+    part = _flat(README[README.index("## In 30 seconds"): README.index("## Install in one command")])
+    assert "**Told.**" in part

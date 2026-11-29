@@ -1,6 +1,10 @@
 """Kiro hook: the witness takes a snapshot. Run as `witness.py start`, `witness.py turn`
-or `witness.py stop`. Never raises, and prints nothing: Kiro adds a hook's output to the
-agent's context, and a UserPromptSubmit hook that exits with 2 would block the prompt."""
+or `witness.py stop`. Never raises and always exits 0: a UserPromptSubmit hook that exits
+with 2 would block the prompt.
+
+Kiro adds what a hook prints to the agent's context, so it prints one thing only: at
+`turn`, when the agent's last statement did not match the evidence, a short note
+saying so (papertrail/feedback.py). Otherwise it prints nothing."""
 import json
 import os
 import sys
@@ -30,7 +34,7 @@ if (_project / "papertrail").is_dir():  # this repository: use the folder beside
     sys.path.insert(0, str(_project))
 
 try:
-    from papertrail import ledger, session
+    from papertrail import feedback, ledger, session
 except Exception as exc:
     _note_and_exit("witness.py", exc)
 
@@ -50,6 +54,29 @@ def _save_payload(event: str, payload: dict, root: Path) -> None:
         dest.write_text(json.dumps(saved, indent=2), encoding="utf-8")
 
 
+def _tell(payload: dict, root: Path, turn_entry: dict) -> None:
+    """
+    Tell the agent, on standard output, if its last turn's statement did not match.
+    A failure here is an error record and nothing printed; the turn record stays.
+    """
+    try:
+        note = feedback.after_turn_start(payload, root, Path.home(), turn_entry)
+    except Exception as exc:
+        try:
+            ledger.append(root / ".papertrail" / "ledger.jsonl", turn_entry.get("session_id", "unknown"),
+                          "error", {"error": str(exc), "source": "witness.py turn feedback"})
+        except Exception:
+            pass
+        return
+    if not note:
+        return
+    try:  # bytes, so no console code page can fail it
+        sys.stdout.buffer.write((note + "\n").encode("utf-8"))
+        sys.stdout.flush()
+    except Exception:
+        pass
+
+
 event = sys.argv[1] if len(sys.argv) > 1 else ""
 raw = ""
 payload = {}
@@ -59,7 +86,9 @@ try:
     if event not in HANDLERS:
         raise ValueError(f"unknown event {event!r}; use start, turn or stop")
     _save_payload(event, payload, root)
-    getattr(session, HANDLERS[event])(payload, root, Path.home())
+    entry = getattr(session, HANDLERS[event])(payload, root, Path.home())
+    if event == "turn":
+        _tell(payload, root, entry)
 except Exception as exc:
     try:
         ledger_path = root / ".papertrail" / "ledger.jsonl"

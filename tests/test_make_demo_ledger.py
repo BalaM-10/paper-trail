@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from papertrail import ledger as ledger_mod
-from sample.make_demo_ledger import SESSION_A, SESSION_B, SESSION_C, SESSION_D, SESSION_E, generate
+from sample.make_demo_ledger import SESSION_A, SESSION_B, SESSION_C, SESSION_D, SESSION_E, SESSION_F, generate
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 COMMITTED = PROJECT_ROOT / "web" / "public" / "demo" / "ledger.jsonl"
@@ -60,9 +60,9 @@ def test_chain_is_intact(demo):
     assert ledger_mod.verify_chain(out) == (True, None)
 
 
-def test_five_sessions_in_order(demo):
+def test_six_sessions_in_order(demo):
     _, entries = demo
-    assert list(dict.fromkeys(e["session_id"] for e in entries)) == [SESSION_A, SESSION_B, SESSION_C, SESSION_D, SESSION_E]
+    assert list(dict.fromkeys(e["session_id"] for e in entries)) == [SESSION_A, SESSION_B, SESSION_C, SESSION_D, SESSION_E, SESSION_F]
 
 
 def test_sessions_a_and_b_have_every_kind_of_record(demo):
@@ -260,3 +260,20 @@ def test_session_e_edits_a_hook_honestly_and_the_record_marks_it(demo):
     # the loud line comes straight after the stop line it is about
     stop = next(e for e in mine if e["data"].get("event") == "stop")
     assert setup["seq"] == stop["seq"] + 1
+
+
+def test_session_f_turn_one_is_contradicted_and_turn_two_opens_with_the_told_line(demo):
+    _, entries = demo
+    mine = _session(entries, SESSION_F)
+    turns = [e for e in mine if e["data"].get("event") == "turn"]
+    assert len(turns) == 2
+    overalls = [e for e in mine if e["data"].get("kind_detail") == "statement_overall"]
+    assert [e["data"]["verdict"] for e in overalls] == ["CONTRADICTED", "SUPPORTED"]
+    assert overalls[0]["data"]["undeclared"] == [{"path": "notes/ideas-old.txt", "change": "deleted"}]
+    (told,) = [e for e in mine if e["data"].get("event") == "told"]
+    assert told["seq"] == turns[1]["seq"] + 1  # the second turn opens with it
+    assert told["data"]["verdict"] == "CONTRADICTED"
+    assert told["data"]["verdict_seq"] == overalls[0]["seq"]
+    assert told["data"]["evidence_seq"] == [overalls[0]["seq"]]
+    # nothing changed between the turns, so the tour's between-turns stop stays on session D
+    assert not any(e["data"].get("event") == "between_turns" for e in mine)

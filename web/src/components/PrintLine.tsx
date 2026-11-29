@@ -1,5 +1,5 @@
 import { memo, type CSSProperties, type ReactNode } from "react";
-import { entryText, isSetupChanged } from "../lib/entryText";
+import { entryText, isSetupChanged, isTold } from "../lib/entryText";
 import { inkFor } from "../lib/ink";
 import type { DisplayEntry } from "../lib/synthesiseUndeclared";
 import { MarkerArrow } from "./MarkerArrow";
@@ -63,6 +63,7 @@ export const PrintLine = memo(function PrintLine({ entry, visible, isNext, selec
     "print-line",
     between ? "print-line--between" : "",
     setup ? "print-line--setup" : "",
+    isTold(entry) ? "print-line--told" : "",
     verdict ? "print-line--stamped" : "",
     overall ? "print-line--overall" : "",
     synthetic ? "print-line--note" : "",

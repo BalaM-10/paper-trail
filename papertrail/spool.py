@@ -108,6 +108,12 @@ def between_turns_text(d: dict) -> str:
     return text
 
 
+def told_text(d: dict) -> str:
+    """The quiet line at the start of a turn: the agent was told about its last statement."""
+    ref = evidence_ref(d.get("evidence_seq"))
+    return f"Agent was told what the witness saw in the last turn{' ' + ref if ref else ''}."
+
+
 def setup_changed_text(d: dict) -> str:
     """The loud line for a turn in which the recording setup changed."""
     files = [f for f in _list(d.get("files")) if isinstance(f, str)]
@@ -149,6 +155,8 @@ def entry_text(entry: dict) -> str:
             return between_turns_text(d)
         if d.get("event") == "setup_changed":
             return setup_changed_text(d)
+        if d.get("event") == "told":
+            return told_text(d)
         diff = d.get("diff") or {}
         groups = [
             ("Created", _list(diff.get("created"))),

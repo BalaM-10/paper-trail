@@ -228,9 +228,9 @@ describe("replay to the end", () => {
     stepTo(sessionBLines());
     expect(within(paper).getByText("CONTRADICTED")).toHaveClass("stamp--huge");
     expect(within(paper).getByText("SUPPORTED")).toHaveClass("stamp--medium");
-    // the rolls carry the small ones
-    const nav = screen.getByRole("navigation", { name: "Sessions" });
-    expect(within(nav).getByText("CONTRADICTED")).toHaveClass("stamp--small");
+    // the rolls carry the small ones (the cleanup roll's, not another CONTRADICTED roll's)
+    const cleanup = screen.getByRole("button", { name: /Cleared the build cache/ });
+    expect(within(cleanup).getByText("CONTRADICTED")).toHaveClass("stamp--small");
   });
 
   it("links the undeclared line to the witness line that proves it", async () => {
@@ -528,12 +528,13 @@ describe("live mode (the local API is running)", () => {
     const calls = useLiveApi();
     render(<App />);
     const check = await screen.findByRole("button", { name: "Check this statement" });
-    const nav = screen.getByRole("navigation", { name: "Sessions" });
-    expect(within(nav).queryByText("CONTRADICTED")).toBeNull();
+    // the cleanup roll has no stamp until its statement is checked (other rolls may have one)
+    const cleanup = () => screen.getByRole("button", { name: /Cleared the build cache/ });
+    expect(within(cleanup()).queryByText("CONTRADICTED")).toBeNull();
 
     fireEvent.click(check);
 
-    expect(await within(nav).findByText("CONTRADICTED")).toBeInTheDocument();
+    await waitFor(() => expect(within(cleanup()).getByText("CONTRADICTED")).toBeInTheDocument());
     expect(calls).toContain(`POST /api/verify/${SESSION_B}/1`);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Check this statement" })).toBeNull());
   });

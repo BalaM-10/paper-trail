@@ -296,3 +296,27 @@ def test_hypothesis_mutate_any_entry_breaks_chain(tmp_path_factory, data_list):
     ok, bad_seq = verify_chain(ledger)
     assert ok is False
     assert bad_seq is not None
+
+
+# ---------------------------------------------------------------------------
+# Line endings: LF on every system
+# ---------------------------------------------------------------------------
+
+def test_the_record_is_written_with_lf_only_on_every_system(tmp_path):
+    ledger = tmp_path / '.papertrail' / 'ledger.jsonl'
+    for i in range(3):
+        append(ledger, 'sess-1', 'tool', {'i': i})
+    raw = ledger.read_bytes()
+    assert b'\r' not in raw
+    assert raw.count(b'\n') == 3
+
+
+def test_a_record_written_earlier_with_crlf_still_takes_new_lines(tmp_path):
+    ledger = tmp_path / '.papertrail' / 'ledger.jsonl'
+    append(ledger, 'sess-1', 'tool', {'i': 0})
+    append(ledger, 'sess-1', 'tool', {'i': 1})
+    ledger.write_bytes(ledger.read_bytes().replace(b'\n', b'\r\n'))  # as older versions wrote on Windows
+    third = append(ledger, 'sess-1', 'tool', {'i': 2})
+    assert third['seq'] == 3
+    assert verify_chain(ledger) == (True, None)
+    assert [e['seq'] for e in read(ledger)] == [1, 2, 3]

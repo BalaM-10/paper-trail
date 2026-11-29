@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from papertrail import settings
+
 ASSETS = Path(__file__).resolve().parent / "assets"
 
 HOOK_FILES = (
@@ -182,7 +184,24 @@ def init(project: Path, force: bool = False) -> list[Step]:
     )
     steps.append(_merge_mcp(project, force))
     steps.append(_add_ignore(project))
+    steps.append(_add_settings(project))
     return steps
+
+
+def _add_settings(project: Path) -> Step:
+    """
+    Write .papertrail/settings.json with the defaults when it is missing. An existing
+    file is never changed, not even with --force: a project that turned a setting off
+    keeps it off.
+    """
+    path = project / settings.SETTINGS_PATH
+    if path.exists():
+        return Step("unchanged", settings.SETTINGS_PATH)
+    try:
+        _write(path, settings.default_text())
+    except OSError as exc:
+        return Step("error", settings.SETTINGS_PATH, exc.strerror or "the file could not be written")
+    return Step("created", settings.SETTINGS_PATH)
 
 
 def succeeded(steps: list[Step]) -> bool:
@@ -288,6 +307,7 @@ def doctor(project: Path, probe: Probe = probe_python) -> list[Check]:
         else:
             checks.append(Check("missing", f"{reason} (needed by {why})", PIP_FIX))
 
+    checks.append(_settings_check(project))
     errors = project / HOOK_ERRORS_PATH
     if errors.is_file():
         try:
@@ -296,6 +316,19 @@ def doctor(project: Path, probe: Probe = probe_python) -> list[Check]:
             first = "(unreadable)"
         checks.append(Check("warn", f"the hooks reported a problem: {first[:100]}"))
     return checks
+
+
+def _settings_check(project: Path) -> Check:
+    """Whether the agent is told, at its next prompt, that its last statement did not match."""
+    values, problem = settings.read(project)
+    what = "telling the agent at its next prompt when its statement did not match"
+    if problem is not None:
+        return Check("warn", f"{settings.SETTINGS_PATH} cannot be used ({problem}), so {what} stays on")
+    if values["tell_agent"] is False:
+        return Check("ok", f"{what}: off (in {settings.SETTINGS_PATH})")
+    if not (project / settings.SETTINGS_PATH).exists():
+        return Check("ok", f"{what}: on (the default; there is no {settings.SETTINGS_PATH} yet)")
+    return Check("ok", f"{what}: on")
 
 
 def describe_check(check: Check) -> list[str]:

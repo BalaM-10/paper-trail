@@ -8,6 +8,7 @@ import type { DisplayEntry } from "./synthesiseUndeclared";
     - a change the witness saw that the statement never mentioned,
     - a between-turns line,
     - a line saying the recording setup changed,
+    - a line saying the agent was told, at this prompt, about its last statement,
     - the line where the paper is torn (the record was edited after it was written).
   Everything else is hidden, and the page says how many lines that is.
 */
@@ -23,7 +24,7 @@ export function isException(entry: DisplayEntry, brokenAt: number | null): boole
     case "verdict":
       return entry.data.verdict !== "SUPPORTED";
     case "witness":
-      return entry.data.event === "between_turns" || entry.data.event === "setup_changed";
+      return entry.data.event === "between_turns" || entry.data.event === "setup_changed" || entry.data.event === "told";
     default:
       return false;
   }

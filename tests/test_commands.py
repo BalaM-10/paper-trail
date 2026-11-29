@@ -1,4 +1,6 @@
 """Tests for papertrail.commands: which project files a recorded shell command names."""
+import re
+
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -89,7 +91,15 @@ def test_property_never_raises_and_only_names_paths_inside_the_project(command, 
         assert path and not path.startswith(("/", "../")) and path != ".."
         assert "\\" not in path
         assert not any(c in path for c in "*?[")
-        assert ":" not in path.split("/")[0] or not path[1:2] == ":"
+        assert not re.match(r"^[A-Za-z]:", path)  # never a drive path such as C:\x or c:/x
+
+
+@pytest.mark.parametrize("command, named", [
+    ("cat 0: notes:v2", {"0:", "notes:v2"}),  # a colon after a digit, or later in a name, is not a drive
+    ("cat C:x c:/y D:\\z a:b", set()),          # a letter and a colon is a drive (a:b is drive a:, folder-relative)
+])
+def test_only_a_letter_and_a_colon_is_a_drive(command, named):
+    assert named_paths(command, ".") == named
 
 
 WORD = st.text(alphabet="abcxyz", min_size=1, max_size=5)

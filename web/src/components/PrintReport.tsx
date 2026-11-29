@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type { ChainResult } from "../lib/chainCheck";
-import { entryText, isSetupChanged, verdictWord } from "../lib/entryText";
+import { entryText, isSetupChanged, isTold, verdictWord } from "../lib/entryText";
 import type { DisplayEntry } from "../lib/synthesiseUndeclared";
 import { ChainStatus } from "./ChainStatus";
 
@@ -31,6 +31,7 @@ export const PrintReport = memo(function PrintReport({ sessionId, turn, title, c
   );
   const between = lines.filter((l) => l.kind === "witness" && l.data.event === "between_turns");
   const setup = lines.filter(isSetupChanged);
+  const told = lines.filter(isTold);
   const last = overall[overall.length - 1];
   const silent = last !== undefined && last.data.verdict === "NO_STATEMENT";
 
@@ -45,6 +46,11 @@ export const PrintReport = memo(function PrintReport({ sessionId, turn, title, c
       </p>
       {setup.map((l) => (
         <p key={l.seq} className="print-setup">
+          {entryText(l)}
+        </p>
+      ))}
+      {told.map((l) => (
+        <p key={l.seq} className="print-between print-told">
           {entryText(l)}
         </p>
       ))}

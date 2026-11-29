@@ -181,8 +181,8 @@ def append(ledger_path: Path, session_id: str, kind: str, data: dict) -> dict:
         hash_value = _compute_hash(entry_without_hash)
         entry = {**entry_without_hash, 'hash': hash_value}
 
-        # 4. Append to file.
-        with open(ledger_path, 'a', encoding='utf-8') as f:
+        # 4. Append to file. LF on every system: in text mode Windows would write CRLF.
+        with open(ledger_path, 'a', encoding='utf-8', newline='\n') as f:
             f.write(json.dumps(entry, separators=(',', ':')) + '\n')
             f.flush()
 

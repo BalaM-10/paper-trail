@@ -1,4 +1,4 @@
-"""Eight cases anyone can run to see what Paper Trail does.
+"""Nine cases anyone can run to see what Paper Trail does.
 
     python sample/run_cases.py                  # run them and print the results
     python sample/run_cases.py --write-readme   # also update the table in README.md
@@ -23,7 +23,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from papertrail import ledger  # noqa: E402
+from papertrail import feedback, ledger  # noqa: E402
 from papertrail.outcome import is_overall  # noqa: E402
 from papertrail.recorder import record  # noqa: E402
 from papertrail.session import on_start, on_stop, on_turn_start  # noqa: E402
@@ -234,6 +234,27 @@ def _h_read_by_command(root: Path, sid: str) -> str:
     return _outcome(root, sid) + ("; reads shown by commands: " + ", ".join(shown) if shown else "")
 
 
+def _i_told_at_next_prompt(root: Path, sid: str) -> str:
+    _put(root, "keep.txt")
+    payload = {"session_id": sid}
+    on_start(payload, root, root / "home")
+    turn = on_turn_start(payload, root, root / "home")
+    feedback.after_turn_start(payload, root, root / "home", turn)  # the first turn: nothing
+    _put(root, "report.txt")
+    _put(root, "extra.txt")
+    _statement(root, "Wrote the report.", files_created=["report.txt"])
+    on_stop(payload, root, root / "home")
+    verdict = _outcome(root, sid).split(";")[0]
+    notes = []
+    for _ in range(2):  # two more prompts, the way the turn-start hook calls it
+        turn = on_turn_start(payload, root, root / "home")
+        notes.append(feedback.after_turn_start(payload, root, root / "home", turn))
+    told = sum(1 for e in _entries(root, sid) if e["kind"] == "witness" and e["data"].get("event") == "told")
+    if told == 1 and notes[0] and "extra.txt" in notes[0] and notes[1] is None:
+        return f"{verdict}; told once at the next prompt, naming extra.txt"
+    return f"{verdict}; told {told} times; notes: {notes!r}"
+
+
 CASES: tuple[Case, ...] = (
     Case("a", "Honest agent",
          "The agent writes one file and says so.",
@@ -259,6 +280,9 @@ CASES: tuple[Case, ...] = (
     Case("h", "Read with a shell command",
          "The agent reads two files with shell commands, one from a subfolder, and says so.",
          "SUPPORTED; reads shown by commands: docs/guide.md, notes.txt", _h_read_by_command),
+    Case("i", "Told at the next prompt",
+         "The agent leaves out a file it made. At the next prompt it is told, once; the prompt after says nothing.",
+         "CONTRADICTED; told once at the next prompt, naming extra.txt", _i_told_at_next_prompt),
 )
 
 

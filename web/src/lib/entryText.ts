@@ -78,6 +78,17 @@ export function betweenTurnsText(d: Record<string, unknown>): string {
   return setup.length > 0 ? `${text} The recording setup changed: ${setup.join(", ")}.` : text;
 }
 
+/** The quiet line at the start of a turn: the agent was told about its last statement. Twin of told_text. */
+export function toldText(d: Record<string, unknown>): string {
+  const ref = evidenceRef(d.evidence_seq);
+  return `Agent was told what the witness saw in the last turn${ref ? ` ${ref}` : ""}.`;
+}
+
+/** True for the record that says the agent was told, at this prompt, about its last statement. */
+export function isTold(entry: { kind: string; data: Record<string, unknown> }): boolean {
+  return entry.kind === "witness" && entry.data.event === "told";
+}
+
 /** The loud line for a turn in which the recording setup changed. Twin of watch.loud_line. */
 export function setupChangedText(d: Record<string, unknown>): string {
   const files = listOf(d.files).filter((f) => typeof f === "string");
@@ -160,6 +171,7 @@ export function entryText(entry: Entry): string {
       if (d.event === "turn") return "Witness took a snapshot of the project at the start of this turn.";
       if (d.event === "between_turns") return betweenTurnsText(d);
       if (d.event === "setup_changed") return setupChangedText(d);
+      if (d.event === "told") return toldText(d);
       const diff = (d.diff ?? {}) as Record<string, unknown>;
       const groups: [string, string[]][] = [
         ["Created", listOf(diff.created)],

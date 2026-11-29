@@ -51,6 +51,7 @@ def test_nothing_else_is_created(tmp_path):
         ".kiro/steering/statement.md",
         ".kiro/settings/mcp.json",
         ".gitignore",
+        ".papertrail/settings.json",
     }
     assert names == expected
 
@@ -327,12 +328,17 @@ def test_doctor_on_a_fresh_setup_has_nothing_missing(tmp_path):
     install.init(tmp_path)
     checks = install.doctor(tmp_path, _probe({"papertrail", "mcp"}))
     assert _levels(checks) == ["ok"] * len(checks)
-    assert len(checks) == len(HOOK_FILES) + 1 + 1 + 1 + 2  # hook files, steering, mcp, gitignore, two imports
+    # hook files, steering, mcp, gitignore, two imports, the setting
+    assert len(checks) == len(HOOK_FILES) + 1 + 1 + 1 + 2 + 1
     assert install.healthy(checks)
 
 
 def test_doctor_on_an_empty_folder_lists_everything(tmp_path):
-    checks = install.doctor(tmp_path, _probe(set()))
+    every = install.doctor(tmp_path, _probe(set()))
+    # the setting is not something missing: without a file it is on
+    (setting,) = [c for c in every if "next prompt" in c.label]
+    assert setting.level == "ok" and setting.label.endswith("on (the default; there is no .papertrail/settings.json yet)")
+    checks = [c for c in every if c is not setting]
     assert _levels(checks) == ["missing"] * len(checks)
     assert not install.healthy(checks)
     text = "\n".join(line for c in checks for line in install.describe_check(c))
@@ -377,7 +383,7 @@ def test_a_mcp_file_that_cannot_be_read_is_missing(tmp_path):
 
 def test_hook_errors_are_shown_as_a_warning(tmp_path):
     install.init(tmp_path)
-    (tmp_path / ".papertrail").mkdir()
+    (tmp_path / ".papertrail").mkdir(exist_ok=True)  # init has made it, for the settings file
     (tmp_path / ".papertrail" / "hook-errors.txt").write_text(
         "record.py: cannot import papertrail (ModuleNotFoundError: papertrail)\nsecond\n", encoding="utf-8"
     )
@@ -439,7 +445,7 @@ def test_cli_init_then_doctor(tmp_path):
     second = _cli(["init", str(project)], tmp_path)
     assert second.returncode == 0
     assert "Created" not in second.stdout
-    assert second.stdout.count("Already in place:") == len(HOOK_FILES) + 3
+    assert second.stdout.count("Already in place:") == len(HOOK_FILES) + 4  # + steering, mcp, gitignore, settings
 
     done = _cli(["doctor", str(project)], tmp_path)
     assert done.returncode == 0, done.stdout + done.stderr
@@ -520,3 +526,36 @@ def test_a_project_set_up_before_this_hook_existed_gets_only_the_new_file(tmp_pa
     steps = _statuses(install.init(tmp_path))
     assert steps[".kiro/hooks/witness-turn-start.json"] == "created"
     assert {s for name, s in steps.items() if name != ".kiro/hooks/witness-turn-start.json"} == {"unchanged"}
+
+# ---------------------------------------------------------------------------
+# paper-trail-feedback: the setting
+# ---------------------------------------------------------------------------
+
+def test_init_writes_the_setting_on_with_lf_and_no_bom(tmp_path):
+    steps = _statuses(install.init(tmp_path))
+    assert steps[".papertrail/settings.json"] == "created"
+    raw = (tmp_path / ".papertrail" / "settings.json").read_bytes()
+    assert json.loads(raw) == {"tell_agent": True}
+    assert b"\r" not in raw and not raw.startswith(b"\xef\xbb\xbf")
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_init_never_changes_an_existing_setting(tmp_path, force):
+    path = tmp_path / ".papertrail" / "settings.json"
+    path.parent.mkdir()
+    path.write_text('{"tell_agent": false}\n', encoding="utf-8")
+    steps = install.init(tmp_path, force=force)
+    assert _statuses(steps)[".papertrail/settings.json"] == "unchanged"
+    assert path.read_text(encoding="utf-8") == '{"tell_agent": false}\n'
+    assert install.succeeded(steps)  # turning it off never makes init fail
+
+
+def test_doctor_says_whether_the_agent_is_told(tmp_path):
+    install.init(tmp_path)
+    label = lambda: next(c for c in install.doctor(tmp_path, _probe({"papertrail", "mcp"})) if "next prompt" in c.label)
+    assert label().level == "ok" and label().label.endswith(": on")
+    (tmp_path / ".papertrail" / "settings.json").write_text('{"tell_agent": false}', encoding="utf-8")
+    assert label().level == "ok" and label().label.endswith(": off (in .papertrail/settings.json)")
+    (tmp_path / ".papertrail" / "settings.json").write_text("{not json", encoding="utf-8")
+    assert label().level == "warn" and "stays on" in label().label
+    assert install.healthy(install.doctor(tmp_path, _probe({"papertrail", "mcp"})))  # a warning, not missing

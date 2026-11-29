@@ -84,9 +84,9 @@ describe("on the demo's rolls", () => {
     expect(shown[shown.length - 1].data.verdict).toBe("NO_STATEMENT");
   });
 
-  it("keeps the between-turns line and the setup line wherever the demo has them", () => {
+  it("keeps the between-turns line, the setup line and the told line wherever the demo has them", () => {
     const { shown } = exceptionsOnly(synthesiseUndeclared(demoEntries), null);
     const events = shown.filter((l) => l.kind === "witness").map((l) => l.data.event);
-    expect(events).toEqual(["between_turns", "setup_changed"]);
+    expect(events).toEqual(["between_turns", "setup_changed", "told"]);
   });
 });

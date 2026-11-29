@@ -5,11 +5,11 @@ import { makeRecord } from "./buildRecord";
 import { demoEntries } from "./demo";
 
 describe("what the record adds up to", () => {
-  it("counts the demo: five sessions in six turns, five statements checked, four matched, one said nothing", () => {
+  it("counts the demo: six sessions in eight turns, seven statements checked, five matched, one said nothing", () => {
     const totals = buildTotals(demoEntries);
-    expect(totals).toEqual({ sessions: 5, turns: 6, lines: 44, checked: 5, matched: 4, silent: 1, unchecked: 0 });
+    expect(totals).toEqual({ sessions: 6, turns: 8, lines: 57, checked: 7, matched: 5, silent: 1, unchecked: 0 });
     expect(totalsText(totals)).toBe(
-      "5 sessions, 6 turns, 44 lines. 5 statements checked, 4 matched the evidence. 1 session changed files and said nothing.",
+      "6 sessions, 8 turns, 57 lines. 7 statements checked, 5 matched the evidence. 1 session changed files and said nothing.",
     );
   });
 

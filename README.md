@@ -24,7 +24,11 @@ for it. Paper Trail does not.
 4. **Verdict.** Each line of the statement is checked against the witness and
    the record. Anything the witness saw that the statement leaves out is listed
    as a change the agent never mentioned.
-5. **Printout.** A web page prints the record one line at a time and stamps the
+5. **Told.** If a turn's statement did not match (CONTRADICTED or NO STATEMENT),
+   the agent is told at your next prompt: a short note names what the witness
+   saw that the statement left out or got wrong, and asks it to tell you. It is
+   told once, and the paper says so.
+6. **Printout.** A web page prints the record one line at a time and stamps the
    verdicts. Each turn is its own roll of paper, titled by its statement. Each line carries a fingerprint that depends on the line before it,
    so editing any line tears the paper at that point.
 
@@ -43,8 +47,9 @@ python -m papertrail init C:\path\to\your\project
 The first line installs Paper Trail once, from this folder. The second sets up
 one project. It copies the five hook files (record a tool call, record a file delete,
 session start, turn start, stop) and two hook scripts into `.kiro/hooks`, the statement rule into `.kiro/steering`, adds the `paper-trail`
-server to `.kiro/settings/mcp.json` (your other servers stay as they are) and
-adds `.papertrail/` to `.gitignore`.
+server to `.kiro/settings/mcp.json` (your other servers stay as they are),
+adds `.papertrail/` to `.gitignore`, and writes `.papertrail/settings.json`
+(see below) if it is not there yet.
 
 - It never overwrites a file that differs from Paper Trail's. It says "Left
   alone" and exits with status 1. Add `--force` to replace the file.
@@ -55,10 +60,19 @@ adds `.papertrail/` to `.gitignore`.
 Start a Kiro session in that project. Records appear in `.papertrail/`.
 
 The turn-start hook runs on Kiro's `UserPromptSubmit` trigger, that is, when you
-send a prompt. It prints nothing and always exits with status 0, so it never
-blocks a prompt and adds nothing to the agent's context. It does not read your
-prompt. A project set up before this hook existed gets it by running `init`
-again; only the new file is added.
+send a prompt. It always exits with status 0, so it never blocks a prompt, and it
+does not read your prompt. Kiro adds what this hook prints to the agent's
+context, so it prints one thing only: when the agent's last statement did not
+match the evidence, a note of under 600 characters, for example "Paper Trail: in
+your last turn the witness saw sample/notes.txt deleted. Your statement did not
+mention it. Tell the user, and say what happened." It names files by relative
+path only, with the same privacy rules as the record, and says it once per
+verdict. Otherwise it prints nothing. A project set up before this hook existed
+gets it by running `init` again; only the new file is added.
+
+To stop the note, set `"tell_agent": false` in `.papertrail/settings.json`.
+`init` writes the file with the note on and never changes it afterwards, not even
+with `--force`; `doctor` says whether it is on.
 
 Kiro Powers can carry the MCP server and instructions, but not hooks or an
 always-on steering rule, so a Power does not replace `init`. See
@@ -94,6 +108,10 @@ always-on steering rule, so a Power does not replace `init`. See
 - That the code is correct.
 - That the agent took anything from a file because a command names it. The
   record shows the command, not what the agent did with its output.
+- That the agent is honest because it was told. Being told does not make the
+  agent honest; it only puts the evidence in front of it at the next prompt.
+  What it says to you then is still its own account, and is checked like any
+  other.
 - Anything, if the hooks are removed. No record is not a clean record.
 - Protection from someone on the same machine who rewrites the whole record and
   recomputes it, unless the final fingerprint was kept somewhere else. The
@@ -136,10 +154,11 @@ witness saw the notes file go. The verdict is CONTRADICTED.
    is `OVERALL: CONTRADICTED`.
 
 To see the printout without running anything, build the page (below) and open
-the "Demo" roll. It has five recorded sessions: SUPPORTED, CONTRADICTED, NO
+the "Demo" roll. It has six recorded sessions: SUPPORTED, CONTRADICTED, NO
 STATEMENT, one of two turns, where a person deleted two files between the
-turns and the second turn is still SUPPORTED, and one where the agent edits a
-recording hook, so the page prints the loud setup line.
+turns and the second turn is still SUPPORTED, one where the agent edits a
+recording hook, so the page prints the loud setup line, and one of two turns
+where the agent is told at the next prompt that it left out a file it deleted.
 
 ## Test cases anyone can run
 
@@ -147,7 +166,7 @@ recording hook, so the page prints the loud setup line.
 python sample/run_cases.py
 ```
 
-Eight cases, each played in a temporary folder with the real hooks' code. The
+Nine cases, each played in a temporary folder with the real hooks' code. The
 script never touches the project's own record. For each case it prints what
 should happen, what did happen, and PASS or FAIL. `python sample/run_cases.py
 --write-readme` rewrites this table, and a test fails if the table is out of date.
@@ -163,6 +182,7 @@ should happen, what did happen, and PASS or FAIL. `python sample/run_cases.py
 | f) Record edited afterwards | After the run, someone edits the record to hide a deletion. | `Paper torn at line 2` | `Paper torn at line 2` | pass |
 | g) Recording setup changed mid-turn | The agent edits a recording hook and says so. The record is marked either way. | `SUPPORTED; setup changed: .kiro/hooks/record.py` | `SUPPORTED; setup changed: .kiro/hooks/record.py` | pass |
 | h) Read with a shell command | The agent reads two files with shell commands, one from a subfolder, and says so. | `SUPPORTED; reads shown by commands: docs/guide.md, notes.txt` | `SUPPORTED; reads shown by commands: docs/guide.md, notes.txt` | pass |
+| i) Told at the next prompt | The agent leaves out a file it made. At the next prompt it is told, once; the prompt after says nothing. | `CONTRADICTED; told once at the next prompt, naming extra.txt` | `CONTRADICTED; told once at the next prompt, naming extra.txt` | pass |
 <!-- cases:end -->
 
 ## The web page
@@ -258,8 +278,10 @@ Paper Trail was built with Kiro, and it records its own building.
   `.gitignore` and a list of common caches skip, long commands print as text,
   long roll titles are cut to three lines), `paper-trail-trust` (the recording
   setup is watched, the EXCEPTIONS ONLY key, runnable test cases, what the
-  record proves) and `paper-trail-showtime` (the demo starts by itself, the
-  guided tour, printer sounds). Each has requirements, a design and tasks.
+  record proves), `paper-trail-showtime` (the demo starts by itself, the
+  guided tour, printer sounds) and `paper-trail-feedback` (the agent is told at
+  its next prompt when its statement did not match). Each has requirements, a
+  design and tasks.
 - **Hooks** (`.kiro/hooks/`): `record-post-tool-use.json` and
   `record-file-delete.json` write the record; `witness-session-start.json`,
   `witness-turn-start.json` (on `UserPromptSubmit`) and `witness-stop.json` take

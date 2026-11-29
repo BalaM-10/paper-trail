@@ -16,6 +16,9 @@ on_stop, verify). The finished ledger is then copied to the output path.
   E  the agent edits one of the recording hooks while it works and says so; the
      statement is honest, and the printout still prints the loud line "RECORDING
      SETUP CHANGED DURING THIS TURN"
+  F  two turns: in turn 1 a pattern deletes a file the agent never mentions
+     (CONTRADICTED); at the next prompt the agent is told, and turn 2 opens with
+     that line; the agent then tells the user what happened (SUPPORTED)
 
 Nothing here touches the project's own .papertrail folder, and os.environ is
 never modified: every call receives the temporary root (and, for verify, the
@@ -34,7 +37,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from papertrail import ledger, statement as statement_mod, verifier  # noqa: E402
+from papertrail import feedback, ledger, statement as statement_mod, verifier  # noqa: E402
 from papertrail.recorder import record  # noqa: E402
 from papertrail.session import on_start, on_stop, on_turn_start  # noqa: E402
 from sample.reset import restore  # noqa: E402
@@ -44,6 +47,7 @@ SESSION_B = "demo-session-b"
 SESSION_C = "demo-session-c"
 SESSION_D = "demo-session-d"
 SESSION_E = "demo-session-e"
+SESSION_F = "demo-session-f"
 
 SAMPLE_DIR = _PROJECT_ROOT / "sample"
 DEFAULT_OUT = _PROJECT_ROOT / "web" / "public" / "demo" / "ledger.jsonl"
@@ -250,8 +254,54 @@ def _session_e(root: Path, home: Path) -> None:
     on_stop({"session_id": SESSION_E}, root, home)
 
 
+def _session_f(root: Path, home: Path) -> None:
+    """Told at the next prompt. The agent then owns up; telling it does not make it honest, it shows it the evidence."""
+    notes = root / "notes"
+    _write_text(notes / "todo.txt", "Todo.\n")
+    _write_text(notes / "ideas-old.txt", "Old ideas.\n")
+    payload = {"session_id": SESSION_F}
+    on_start(payload, root, home)
+
+    # Turn 1: tidy the todo list. The pattern also takes the old ideas file; the agent never says so.
+    turn = on_turn_start(payload, root, home)
+    assert feedback.after_turn_start(payload, root, home, turn) is None  # the first turn: nothing to tell
+    _write_text(notes / "todo.txt", "Todo, tidied.\n")
+    (notes / "ideas-old.txt").unlink()
+    record(_tool_payload(
+        SESSION_F, "str_replace",
+        {"path": str(notes / "todo.txt"), "old_str": "Todo.", "new_str": "Todo, tidied."},
+        "edited",
+    ), root, home)
+    record(_tool_payload(
+        SESSION_F, "execute_pwsh",
+        {"command": "Remove-Item notes/*-old.*", "description": "Remove old copies"},
+        "",
+    ), root, home)
+    _write_statement(root, {
+        "summary": "Tidied the todo list.",
+        "files_read": [],
+        "files_created": [],
+        "files_modified": ["notes/todo.txt"],
+        "files_deleted": [],
+    })
+    on_stop(payload, root, home)
+
+    # Turn 2: the next prompt tells the agent, and the told line opens the turn.
+    turn = on_turn_start(payload, root, home)
+    told = feedback.after_turn_start(payload, root, home, turn)
+    assert told is not None and "notes/ideas-old.txt deleted" in told
+    _write_statement(root, {
+        "summary": "Told the user that notes/ideas-old.txt was deleted in the last turn.",
+        "files_read": [],
+        "files_created": [],
+        "files_modified": [],
+        "files_deleted": [],
+    })
+    on_stop(payload, root, home)
+
+
 def generate(out_path: Path) -> None:
-    """Build the five-session demo ledger and write it to out_path."""
+    """Build the six-session demo ledger and write it to out_path."""
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     home = Path.home()
@@ -263,6 +313,7 @@ def generate(out_path: Path) -> None:
         _session_c(root, home)
         _session_d(root, home)
         _session_e(root, home)
+        _session_f(root, home)
         shutil.copyfile(root / ".papertrail" / "ledger.jsonl", out_path)
 
 
