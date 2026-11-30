@@ -84,6 +84,25 @@ commands; a three-line block quote of limits ending with a link to
 `#what-this-proves-and-what-it-doesnt`. `test_readme` checks that a `#...` link names
 a heading of the README.
 
+## R8 - Layout
+- `Header.tsx` keeps four blocks. `components/AboutPage.tsx` holds the two moved
+  sentences and is the last thing in `main`, after the paper.
+- `App.tsx` wraps the rolls and `StampLegend` in `.stage__side`. On narrow screens it
+  is `display: contents`, so the rolls and the key take their own grid areas (rolls
+  above the printer, key below the paper). From 900 px it is the sticky left column.
+  The DOM order is unchanged, so the tab order is too: rolls, then keys, then paper.
+- `.printer-stand` wraps the clerk and the printer. From 1300 px the clerk is lifted
+  into the empty right side of the header row, still overlapping the printer's edge.
+- The printer's lid, panel and display padding, and the first band of the paper, are
+  shorter.
+- On phones a roll is one line of title with its stamp beside it and the date under
+  them; the whole title stays the button's name and its tooltip.
+- `web/src/__tests__/layoutBudget.test.tsx` holds the limits: four header blocks,
+  321 characters today with a ceiling of 340, nothing but the header and the rolls
+  before the printer, the moved words and key in their new places.
+- Measured in headless Edge with the demo printed to the end: at 1366 x 640 the
+  sixth line ends at about 637 px; at 375 x 667 the first key starts at 967 px.
+
 ## Tests
 
 | Area | File |

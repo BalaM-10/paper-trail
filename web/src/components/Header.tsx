@@ -1,5 +1,7 @@
-import { StampLegend } from "./StampLegend";
-
+/**
+ * The top of the page: kept to four short blocks, so the printer and the paper are in
+ * view on a laptop screen. The rest of the words are in "About this page", below the paper.
+ */
 export function Header() {
   return (
     <header className="page-header">
@@ -13,12 +15,6 @@ export function Header() {
         Security teams once sent audit logs to a line printer, because a printed page cannot be
         quietly edited. Paper Trail brings that habit back for AI coding agents.
       </p>
-      <p className="page-header__lede">
-        Pick a roll of paper, press PLAY, and watch what the agent did, what the witness saw, and
-        what the agent said about it. The witness is a check of the files on disk, taken outside
-        the agent's own account, on the same machine.
-      </p>
-      <StampLegend />
     </header>
   );
 }

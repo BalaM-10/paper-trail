@@ -43,3 +43,9 @@ unreadable limit, the anchor check in `tests/test_readme.py`,
 
 ## Task 8 - Whole checks (R7)
 **Check:** `python -m pytest tests/ -q`; in `web/`: `npx vitest run` and `npm run build`.
+## Task 9 - Layout (R8)
+**Delivers:** `components/AboutPage.tsx`, the four-block `Header.tsx`, the
+`.stage__side` and `.printer-stand` wrappers in `App.tsx`, the tighter CSS and the
+compact phone rolls in `paper.css`, `web/src/__tests__/layoutBudget.test.tsx`.
+**Check:** in `web/`: `npx vitest run src/__tests__/layoutBudget.test.tsx src/__tests__/tour.test.tsx src/__tests__/phoneWidth.test.tsx src/__tests__/a11y.test.tsx src/__tests__/clarity.test.tsx src/__tests__/styles.test.ts`,
+then the whole checks of Task 8.

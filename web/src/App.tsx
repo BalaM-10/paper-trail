@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AboutPage } from "./components/AboutPage";
 import { BuildTotals } from "./components/BuildTotals";
 import { ChainStatus } from "./components/ChainStatus";
 import { Footer } from "./components/Footer";
@@ -15,6 +16,7 @@ import { PrintReport } from "./components/PrintReport";
 import { RecordSwitch } from "./components/RecordSwitch";
 import { ReplayControls } from "./components/ReplayControls";
 import { SessionList } from "./components/SessionList";
+import { StampLegend } from "./components/StampLegend";
 import { ShowKeys } from "./components/ShowKeys";
 import { TamperKeys } from "./components/TamperKeys";
 import { TearOffButton } from "./components/TearOffButton";
@@ -285,19 +287,25 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
         <div className="stage">
           <Header />
 
-          <SessionList
-            sessions={rolls}
-            selected={selected}
-            source={source}
-            onSelect={selectRoll}
-            onVerified={forceRefresh}
-            top={
-              <>
-                <RecordSwitch view={view} onChange={changeView} />
-                {view === "build" && entries.length > 0 && <BuildTotals entries={entries} partial={buildInfo ? buildInfo.partial : null} />}
-              </>
-            }
-          />
+          {/* The rolls and the key to the stamps share the left column on wide screens; on
+              narrow ones this wrapper steps aside (display: contents), so the key can sit
+              below the paper. The key has nothing to focus, so the tab order is unchanged. */}
+          <div className="stage__side">
+            <SessionList
+              sessions={rolls}
+              selected={selected}
+              source={source}
+              onSelect={selectRoll}
+              onVerified={forceRefresh}
+              top={
+                <>
+                  <RecordSwitch view={view} onChange={changeView} />
+                  {view === "build" && entries.length > 0 && <BuildTotals entries={entries} partial={buildInfo ? buildInfo.partial : null} />}
+                </>
+              }
+            />
+            <StampLegend />
+          </div>
 
           <main className="stage__main">
             {source === "error" && (
@@ -319,6 +327,9 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
               </p>
             )}
 
+            {/* The clerk sits on the printer's corner. On a wide screen he is lifted out of the
+                page flow, into the empty right side of the header row, so the paper starts higher. */}
+            <div className="printer-stand">
             <GhostClerk
               source={source}
               hasRecords={entries.length > 0}
@@ -380,6 +391,7 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
               />
               <TearOffButton />
             </Printer>
+            </div>
 
             <PaperRoll
               torn={torn}
@@ -397,6 +409,8 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
               }
               lower={torn ? rows.slice(tearIndex) : null}
             />
+
+            <AboutPage />
           </main>
 
           <Footer repoUrl={repoUrl} />

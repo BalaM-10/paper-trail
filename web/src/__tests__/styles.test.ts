@@ -91,7 +91,8 @@ describe("night-time stage", () => {
     expect(paperCss).toMatch(
       /@media \(min-width: 900px\)\s*\{\s*\.stage\s*\{\s*grid-template-columns:\s*17rem minmax\(0, 1fr\)/,
     );
-    expect(paperCss).toMatch(/grid-template-areas:\s*"head head"\s*"rolls main"\s*"foot foot"/);
+    // wide: the rolls share the left column with the key to the stamps (paper-trail-clarity, R8)
+    expect(paperCss).toMatch(/grid-template-areas:\s*"head head"\s*"side main"\s*"foot foot"/);
     expect(valueOf(paperCss, ".session-list", "grid-area")).toBe("rolls");
     // below 900 px there is one column, so the rolls (first in the page) sit above the printer
     expect(blocks(paperCss, ".stage")[0]).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);

@@ -95,3 +95,18 @@ every test that counts cases is updated; no check starts a server or runs
 **Acceptance criteria**
 - AC7.1: `python -m pytest tests/ -q`, `npx vitest run` and `npm run build` (in
   `web/`) pass.
+## R8 - Layout
+**Acceptance criteria**
+- AC8.1: The top of the page holds only the product name, the Git sentence, the
+  headline and the printer sentence, with tight spacing.
+- AC8.2: "Pick a roll of paper, press PLAY..." and the sentence that says what the
+  witness is move, word for word, into a short "About this page" note below the
+  paper and above the footer.
+- AC8.3: The key to the stamps leaves the header. On wide screens it sits under the
+  list of rolls in the left column, as a compact list, one stamp under another; on
+  narrow screens it sits below the paper.
+- AC8.4: At 1366 x 768 (about 640 px of page) the whole printer and at least the
+  first six printed lines are in view without scrolling. At 375 px wide the
+  printer's keys start within the first screen and a half. Nothing scrolls sideways.
+- AC8.5: A test fails if the header grows again: a limit on its blocks and its text.
+  The tour, phone-width and accessibility tests still pass.
