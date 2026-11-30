@@ -17,6 +17,7 @@
   --band-h: 1.7rem;
   --ink: #1f2a1f;
   --muted: #4a4a4a;
+  --range-ink: #4a4a4a; /* the roll's line range: grey, 4.5:1 or more on the paper and the bars */
   --green: #1d5f2b;
   --red: #8b1a1a;
   --hole-ring: #8a8a8a;
@@ -607,18 +608,20 @@ select:focus-visible {
 /* "This roll is lines 9 to 14 of the record.": small and grey, at the roll's top edge,
    where the perforation would be. Not a printed line: no number, not part of the replay. */
 .roll-range {
-  height: 1rem;
-  margin: 0 calc(var(--gutter) * -1);
+  /* The paper starts 6px under the printer (.paper-roll's margin) and the slot hangs 3px
+     below the printer (.printer__slot's bottom), so the line starts 11px down: 5px below
+     the printer's edge, 2px below the slot. The tight line height pays for most of it.
+     layoutBudget.test.tsx checks these numbers. */
+  height: 12px;
+  margin: 11px calc(var(--gutter) * -1) 0;
   padding: 0 var(--gutter);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   text-align: center;
   font-size: 0.7rem;
-  line-height: 1rem;
-  color: var(--muted);
-  border-top: 2px dashed #8f8f8f;
-  background: var(--paper-bg);
+  line-height: 12px;
+  color: var(--range-ink);
 }
 .paper-piece { position: relative; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5)); }
 

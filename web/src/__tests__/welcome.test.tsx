@@ -143,7 +143,7 @@ describe("the line range at the top of a roll", () => {
     expect(flat(range)).toBe(`This roll is lines ${Math.min(...seqs)} to ${Math.max(...seqs)} of the record.`);
     expect(range.compareDocumentPosition(document.querySelector(".print-lines")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(range.closest(".print-line")).toBeNull(); // not a line of the record
-    expect(block(paperCss, ".roll-range")).toMatch(/color: var\(--muted\)/);
+    expect(block(paperCss, ".roll-range")).toMatch(/color: var\(--range-ink\)/);
     expect(parseFloat(/font-size:\s*([\d.]+)rem/.exec(block(paperCss, ".roll-range"))![1])).toBeLessThan(0.95);
   });
 

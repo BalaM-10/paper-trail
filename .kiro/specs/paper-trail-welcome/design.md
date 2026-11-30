@@ -21,9 +21,21 @@
     screen and a half, 1000 px).
 ## R3 - The line range
 `rolls.rollRangeText(entries)`. `PaperRoll` takes `range`; the whole or upper piece
-prints it as `p.roll-range` in place of the top perforation (same dashed edge,
-1rem, 0.7rem grey text). It is not in the list of printed lines, so the replay,
-the line numbers and EXCEPTIONS ONLY are untouched.
+prints it as `p.roll-range` in place of the top perforation (0.7rem text, 12px line,
+in `--range-ink`, #4a4a4a: 8.2:1 on the paper, 7.3:1 on the green bars). It is not
+in the list of printed lines, so the replay, the line numbers and EXCEPTIONS ONLY are
+untouched.
+- Fix: the paper starts 6px under the printer and the slot hangs below it, so the
+  line first sat half under the printer. It now starts 11px down the paper: 5px
+  below the printer's edge and 3px below the slot, at every width, and on the upper
+  piece when the paper is torn (the roll's top; the lower piece never had it). Its
+  line went from 16px to 12px, so the paper's lines moved down 7px.
+- Measured, 1366 x 640: printer ends at 360, the range line spans 365 to 377, the
+  sixth line ends at 636 and the CONTRADICTED stamp at 743 (as before this spec:
+  637 and 743). 375 x 667: printer ends at 1339, the line spans 1344 to 1356.
+- `layoutBudget.test.tsx` reads `.paper-roll`'s top margin, `.printer__slot`'s bottom
+  and `.roll-range`'s top margin, wide and on a phone, and fails if the line's top is
+  less than 3px below the printer's edge or above the slot.
 ## R4 - Roll cards
 `rolls.sessionLetter(i)` (A to Z, then AA) and `rolls.sessionNames(rolls)`, lettered
 by the order sessions appear in the record. `SessionList` passes `sessionName` to
