@@ -35,11 +35,17 @@ jobs:
         run: npm ci
         working-directory: web
 
+      - name: Find the Pages address
+        # Link previews need absolute addresses: the published site's own,
+        # https://<owner>.github.io/<repository>/ (GitHub writes the owner in lower case).
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "VITE_SITE_URL=https://${owner}.github.io/${GITHUB_REPOSITORY#*/}/" >> "$GITHUB_ENV"
       - name: Build
         run: npm run build
         working-directory: web
         env:
-          # The footer's "View on GitHub" link points at this repository.
+          # The "View on GitHub" links point at this repository.
           VITE_REPO_URL: https://github.com/${{ github.repository }}
 
       - name: Upload site

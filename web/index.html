@@ -4,10 +4,36 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Paper Trail: Did the agent do what it said?</title>
+    <meta name="description" content="Checks an AI coding agent's own report against the files on disk, and prints the verdict on a dot-matrix audit roll. Built with Kiro." />
+    <link rel="canonical" href="%SITE_URL%" />
+    <!-- Link previews. %SITE_URL% is the Pages address, filled in at build time (vite.config.ts). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Paper Trail" />
+    <meta property="og:title" content="Paper Trail: Did the agent do what it said?" />
+    <meta property="og:description" content="Checks an AI coding agent's own report against the files on disk, and prints the verdict on a dot-matrix audit roll. Built with Kiro." />
+    <meta property="og:url" content="%SITE_URL%" />
+    <meta property="og:image" content="%SITE_URL%preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Did the agent do what it said? A strip of green-bar paper stamped CONTRADICTED." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Paper Trail: Did the agent do what it said?" />
+    <meta name="twitter:description" content="Checks an AI coding agent's own report against the files on disk, and prints the verdict on a dot-matrix audit roll. Built with Kiro." />
+    <meta name="twitter:image" content="%SITE_URL%preview.png" />
+    <meta name="twitter:image:alt" content="Did the agent do what it said? A strip of green-bar paper stamped CONTRADICTED." />
   </head>
   <body>
+    <noscript>
+      <div style="max-width: 40rem; margin: 2rem auto; padding: 0 1rem; font-family: 'Courier New', Courier, monospace; line-height: 1.45">
+        <h1>Did the agent do what it said?</h1>
+        <p>Git records what changed. Paper Trail records what the agent claimed, what actually happened, and whether the two agree.</p>
+        <p>Security teams once sent audit logs to a line printer, because a printed page cannot be quietly edited. Paper Trail brings that habit back for AI coding agents.</p>
+        <p>A working tool for Kiro. Install: <code>pip install .</code> then <code>python -m papertrail init your-project</code></p>
+        <p>%REPO_LINK%</p>
+        <p>The printout on this page needs JavaScript.</p>
+      </div>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

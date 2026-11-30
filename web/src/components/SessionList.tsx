@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Source } from "../hooks/useEntries";
-import type { Roll } from "../lib/rolls";
+import { sessionNames, type Roll } from "../lib/rolls";
 import { SessionSpool } from "./SessionSpool";
 
 type Props = {
@@ -17,6 +17,7 @@ type Props = {
 
 /** The rolls of paper: a column beside the printer on wide screens, above it on narrow ones. */
 export function SessionList({ sessions, selected, source, onSelect, onVerified, top }: Props) {
+  const names = sessionNames(sessions);
   return (
     <nav className="session-list" aria-label="Sessions">
       {top}
@@ -28,6 +29,7 @@ export function SessionList({ sessions, selected, source, onSelect, onVerified, 
           <SessionSpool
             key={meta.key}
             meta={meta}
+            sessionName={names.get(meta.sessionId) ?? "Session"}
             selected={meta.key === selected}
             source={source}
             onSelect={onSelect}

@@ -224,9 +224,10 @@ describe("the opening sentence", () => {
     const sentence =
       "Git records what changed. Paper Trail records what the agent claimed, what actually happened, and whether the two agree.";
     expect(header.textContent!.replace(/\s+/g, " ")).toContain(sentence);
-    // it comes before the question
+    // it comes just after the question (paper-trail-welcome, R2)
     const question = screen.getByRole("heading", { level: 1 });
     const tagline = header.querySelector(".page-header__tagline")!;
-    expect(tagline.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(question.compareDocumentPosition(tagline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(question.nextElementSibling).toBe(tagline);
   });
 });

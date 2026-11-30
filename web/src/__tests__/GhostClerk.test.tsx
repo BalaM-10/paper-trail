@@ -134,7 +134,9 @@ describe("a roll with no verdict", () => {
 
 describe("while he waits to start the demo by himself", () => {
   it("says so only for the session he chose himself, before anything has printed", () => {
-    expect(say({ preloaded: false, autoStart: true }).message).toBe("Press PLAY to start. I'll stay here and watch.");
+    // a roll the visitor picked starts by itself too, and he says so (paper-trail-welcome, R5)
+    expect(say({ preloaded: false, autoStart: true }).message).toBe("This roll starts by itself in a moment, or press PLAY.");
+    expect(say({ preloaded: false, autoStart: false }).message).toBe("Press PLAY to start. I'll stay here and watch.");
     expect(say({ preloaded: true, autoStart: true, replayState: "playing" }).message).toMatch(/^Printing/);
     expect(say({ preloaded: true, autoStart: false }).message).toBe(
       "I've pre-loaded the interesting session. Press PLAY when ready.",

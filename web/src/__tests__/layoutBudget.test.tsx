@@ -16,10 +16,13 @@ import { demoText, ok } from "./demo";
 const STYLES = join(dirname(fileURLToPath(import.meta.url)), "..", "styles");
 const paperCss = readFileSync(join(STYLES, "paper.css"), "utf8").replace(/\r\n/g, "\n");
 
-/** The four blocks allowed above the printer: name, Git sentence, headline, printer sentence. */
-const HEADER_BLOCKS = ["product-name", "page-header__tagline", "H1", "page-header__why"];
-/** The header's words today are 321 characters; a little room, but not another sentence. */
-const HEADER_MAX_CHARS = 340;
+/**
+ * The four blocks allowed above the printer: the headline, the Git sentence, the printer
+ * sentence, and the line that says it is a working tool (paper-trail-welcome, R1 and R2).
+ */
+const HEADER_BLOCKS = ["H1", "page-header__tagline", "page-header__why", "page-header__tool"];
+/** The header's words today are 418 characters with the GitHub link; a little room, but not another sentence. */
+const HEADER_MAX_CHARS = 440;
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -28,7 +31,7 @@ async function open() {
     if (String(input).includes("/api/")) throw new TypeError("no server");
     return ok(demoText);
   });
-  render(<App />);
+  render(<App repoUrl="https://github.com/BalaM-10/paper-trail" />);
   await within(await screen.findByRole("status", { name: "Paper status" })).findByText("Paper intact");
 }
 
@@ -36,12 +39,14 @@ const flat = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim()
 const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe("the top of the page", () => {
-  it("holds only four short blocks: the name, the Git sentence, the headline and the printer sentence", async () => {
+  it("holds four short blocks: the headline, the Git sentence, the printer sentence and the tool line", async () => {
     await open();
     const header = document.querySelector(".page-header")!;
     const blocks = Array.from(header.children);
     expect(blocks.map((b) => (b.tagName === "H1" ? "H1" : HEADER_BLOCKS.find((c) => b.classList.contains(c)) ?? b.outerHTML.slice(0, 60)))).toEqual(HEADER_BLOCKS);
-    for (const block of blocks) expect(block.children.length, flat(block)).toBe(0); // no lists, keys or notes tucked inside
+    // no lists, keys or notes tucked inside; the tool line holds its two commands and its link
+    for (const block of blocks.slice(0, 3)) expect(block.children.length, flat(block)).toBe(0);
+    expect(Array.from(blocks[3].children, (c) => c.tagName)).toEqual(["CODE", "CODE", "A"]);
   });
 
   it("has a limit on how much text it carries", async () => {
@@ -72,20 +77,21 @@ describe("the words moved out of the header", () => {
     expect(document.querySelector(".page-header")!.contains(about)).toBe(false);
   });
 
-  it("include the key to the stamps, under the rolls and out of the header", async () => {
+  it("include the key to the stamps, above the rolls, closed, and out of the header", async () => {
     await open();
     const legend = screen.getByRole("list", { name: "What the stamps mean" });
     expect(document.querySelector(".page-header")!.contains(legend)).toBe(false);
     const side = document.querySelector(".stage__side")!;
     expect(side.contains(legend)).toBe(true);
-    expect(follows(side.querySelector(".session-list")!, legend)).toBe(true);
+    expect(follows(legend, side.querySelector(".session-list")!)).toBe(true); // paper-trail-welcome, R6
+    expect(legend.closest("details")!.open).toBe(false);
   });
 });
 
 describe("where the key to the stamps sits", () => {
-  it("under the rolls in the left column on a wide screen, below the paper on a narrow one", () => {
+  it("above the rolls: in the left column on a wide screen, above the printer on a narrow one", () => {
     expect(paperCss).toMatch(/\.stage__side \{ display: contents; \}/);
-    expect(paperCss).toMatch(/"head"\s*"rolls"\s*"main"\s*"legend"\s*"foot"/);
+    expect(paperCss).toMatch(/"head"\s*"legend"\s*"rolls"\s*"main"\s*"foot"/);
     expect(paperCss).toMatch(/@media \(min-width: 900px\) \{[^@]*"head head"\s*"side main"\s*"foot foot"[^@]*\.stage__side \{\s*grid-area: side;/);
   });
 });

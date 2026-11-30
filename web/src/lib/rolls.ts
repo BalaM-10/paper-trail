@@ -143,6 +143,37 @@ export function splitRolls(entries: Entry[]): Roll[] {
   return order.flatMap((sessionId) => splitSession(bySession.get(sessionId)!));
 }
 
+/** 0 -> "A", 25 -> "Z", 26 -> "AA", 27 -> "AB": letters as spreadsheet columns use them. */
+export function sessionLetter(index: number): string {
+  let n = Math.max(0, Math.floor(index));
+  let out = "";
+  do {
+    out = String.fromCharCode(65 + (n % 26)) + out;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return out;
+}
+
+/**
+ * "Session A", "Session B" and so on, one per session id, lettered in the order the
+ * sessions appear in the record (rolls come in that order). A name for people: the
+ * record keeps the real session id.
+ */
+export function sessionNames(rolls: Pick<Roll, "sessionId">[]): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const roll of rolls) {
+    if (!names.has(roll.sessionId)) names.set(roll.sessionId, `Session ${sessionLetter(names.size)}`);
+  }
+  return names;
+}
+
+/** "This roll is lines 9 to 14 of the record." from the roll's real first and last line numbers. */
+export function rollRangeText(entries: Pick<Entry, "seq">[]): string | null {
+  if (entries.length === 0) return null;
+  const seqs = entries.map((e) => e.seq);
+  return `This roll is lines ${Math.min(...seqs)} to ${Math.max(...seqs)} of the record.`;
+}
+
 /** "turn 2 of 3" for a session that has more than one turn; otherwise nothing. */
 export function turnLabel(roll: Pick<Roll, "number" | "count">): string | null {
   return roll.count > 1 ? `turn ${roll.number} of ${roll.count}` : null;

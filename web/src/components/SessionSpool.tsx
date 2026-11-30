@@ -6,6 +6,8 @@ import { Stamp } from "./Stamp";
 
 type Props = {
   meta: Roll;
+  /** "Session A": the session's name on the page, lettered in record order. */
+  sessionName: string;
   selected: boolean;
   source: Source;
   onSelect: (key: string) => void;
@@ -14,7 +16,7 @@ type Props = {
 };
 
 /** One turn of a session, drawn as a spool of paper, titled by what the agent said it did. */
-export function SessionSpool({ meta, selected, source, onSelect, onVerified }: Props) {
+export function SessionSpool({ meta, sessionName, selected, source, onSelect, onVerified }: Props) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -56,10 +58,10 @@ export function SessionSpool({ meta, selected, source, onSelect, onVerified }: P
             {meta.title}
           </span>
           <span className="spool__meta">
-            {meta.sessionId.slice(0, 8)} ·{" "}
+            {sessionName} {"\u00b7"}{" "}
             {turnLabel(meta) && (
               <>
-                <span className="nobreak">{turnLabel(meta)}</span> ·{" "}
+                <span className="nobreak">{turnLabel(meta)}</span> {"\u00b7"}{" "}
               </>
             )}
             <span className="nobreak">{meta.date}</span>

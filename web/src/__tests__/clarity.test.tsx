@@ -129,8 +129,9 @@ describe("the legend", () => {
   });
 
   it("sits on a paper-coloured card, so the stamp ink shows", () => {
-    expect(SHEETS[0]).toMatch(/\.stamp-legend \{[^}]*background: var\(--paper-bg\)/);
-    expect(SHEETS[0]).toMatch(/\.stamp-legend \{[^}]*color: var\(--ink\)/);
+    // the card is the list inside the closed line (paper-trail-welcome, R6)
+    expect(SHEETS[0]).toMatch(/\.stamp-legend__list \{[^}]*background: var\(--paper-bg\)/);
+    expect(SHEETS[0]).toMatch(/\.stamp-legend__list \{[^}]*color: var\(--ink\)/);
   });
 
   it("fits a 375 px screen with the demo printed", async () => {

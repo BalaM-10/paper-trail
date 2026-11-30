@@ -72,7 +72,8 @@ describe("keyboard and screen reader access", () => {
     expect(screen.getByRole("group", { name: "Sound and tour" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Speed" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Replay controls" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View on GitHub" })).toBeInTheDocument();
+    // one under the header text, one at the bottom (paper-trail-welcome, R1)
+    expect(screen.getAllByRole("link", { name: "View on GitHub" })).toHaveLength(2);
   });
 
   it("has the page landmarks and a single top-level heading", async () => {
@@ -95,7 +96,12 @@ describe("keyboard and screen reader access", () => {
     const play = screen.getByRole("button", { name: "Play" });
     const tamper = screen.getByRole("button", { name: "Tamper with the paper" });
     const firstLine = screen.getAllByRole("button", { name: /^Line \d+:/ })[0];
-    const link = screen.getByRole("link", { name: "View on GitHub" });
+    const [top, link] = screen.getAllByRole("link", { name: "View on GitHub" });
+    const legend = document.querySelector(".stamp-legend__toggle")!;
+    expect(index(top)).toBeLessThan(index(roll)); // the header's link comes before everything else
+    expect(
+      Array.from(document.querySelectorAll("summary, button")).indexOf(legend as HTMLElement),
+    ).toBeLessThan(Array.from(document.querySelectorAll("summary, button")).indexOf(roll)); // the legend sits above the rolls
     expect(index(roll)).toBeLessThan(index(play));
     expect(index(play)).toBeLessThan(index(tamper));
     expect(index(tamper)).toBeLessThan(index(firstLine));

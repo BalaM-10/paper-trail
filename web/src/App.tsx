@@ -24,13 +24,14 @@ import { useChainCheck } from "./hooks/useChainCheck";
 import { POLL_MS, useEntries, type View } from "./hooks/useEntries";
 import { useFreshLine } from "./hooks/useFreshLine";
 import { useAutoStart } from "./hooks/useAutoStart";
+import { usePickAutoStart } from "./hooks/usePickAutoStart";
 import { usePrinterSounds } from "./hooks/usePrinterSounds";
 import { useReducedMotion } from "./hooks/useReducedMotion";
 import { SPEEDS, useReplay } from "./hooks/useReplay";
 import type { Entry } from "./lib/chainCheck";
 import { fingerprintText, rollSetupChanged } from "./lib/entryText";
 import { exceptionsOnly } from "./lib/exceptions";
-import { splitRolls, turnLabel } from "./lib/rolls";
+import { rollRangeText, splitRolls, turnLabel } from "./lib/rolls";
 import { audioConstructor, createSounder, soundAvailable, type Sounder } from "./lib/sound";
 import { stopLabel, tourStops } from "./lib/tour";
 import { turnStateOf } from "./lib/turnState";
@@ -46,6 +47,8 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
   const rolls = useMemo(() => splitRolls(entries), [entries]);
 
   const [picked, setPicked] = useState<string | null>(null);
+  // Goes up by one each time the visitor picks a different roll (not the tour).
+  const [pickCount, setPickCount] = useState(0);
   const [tamperTarget, setTamperTarget] = useState<number | null>(null);
   // EXCEPTIONS ONLY: show only the lines that need a look. It only changes what is shown.
   const [onlyExceptions, setOnlyExceptions] = useState(false);
@@ -122,7 +125,18 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
     },
   );
 
+  // A roll the visitor picks starts by itself after the same pause (never in LIVE, never
+  // with reduced motion, never during the tour: the tour keeps control of its own steps).
+  const pickAutoStartPending = usePickAutoStart(
+    pickCount,
+    source !== "api" && tourStop === null && replay.state === "idle" && lines.length > 0 && !reducedMotion,
+    () => {
+      replay.setSpeed(SPEEDS.normal);
+      replay.play();
+    },
+  );
   function selectRoll(key: string) {
+    if (key !== selected && tourStop === null) setPickCount((n) => n + 1);
     setPicked(key);
     setTamperTarget(null);
   }
@@ -285,12 +299,12 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
       <div className="screen-only">
         <InkFilters />
         <div className="stage">
-          <Header />
+          <Header repoUrl={repoUrl} />
 
-          {/* The rolls and the key to the stamps share the left column on wide screens; on
-              narrow ones this wrapper steps aside (display: contents), so the key can sit
-              below the paper. The key has nothing to focus, so the tab order is unchanged. */}
+          {/* The key to the stamps (a small closed line) and the rolls share the left column
+              on wide screens; on narrow ones they sit above the printer. */}
           <div className="stage__side">
+            <StampLegend />
             <SessionList
               sessions={rolls}
               selected={selected}
@@ -304,7 +318,6 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
                 </>
               }
             />
-            <StampLegend />
           </div>
 
           <main className="stage__main">
@@ -342,7 +355,7 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
               tamperTarget={tamperTarget}
               overallVerdict={selectedRoll?.overallVerdict ?? null}
               setupChanged={rollSetupChanged(sessionEntries)}
-              autoStart={autoStartPending}
+              autoStart={autoStartPending || pickAutoStartPending}
               turnState={turnStateOf(selectedRoll, source)}
               tour={tourView}
             />
@@ -395,6 +408,7 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
 
             <PaperRoll
               torn={torn}
+              range={selectedRoll ? rollRangeText(selectedRoll.entries) : null}
               upper={
                 allLines.length === 0 ? (
                   empty

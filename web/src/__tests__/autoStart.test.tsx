@@ -105,12 +105,17 @@ describe("touching the page first cancels it for good", () => {
     expect(display()).toBe("Ready");
   });
 
-  it("picking a roll", async () => {
+  it("picking a roll: the opening roll does not start, the picked one does after the pause", async () => {
     serveDemo();
     await openDemo();
-    fireEvent.click(screen.getByRole("button", { name: /Read main\.py/ }));
-    await wait(5000);
+    const picked = screen.getByRole("button", { name: /Read main\.py/ });
+    fireEvent.click(picked);
+    expect(picked).toHaveAttribute("aria-pressed", "true");
+    await wait(1000);
     expect(display()).toBe("Ready");
+    await wait(5000);
+    expect(display()).not.toBe("Ready"); // paper-trail-welcome, R5
+    expect(picked).toHaveAttribute("aria-pressed", "true");
   });
 });
 

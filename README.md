@@ -4,7 +4,7 @@ Git records what changed. Paper Trail records what the agent claimed, what actua
 
 Security teams once sent audit logs to a line printer, because a printed page cannot be quietly edited. Paper Trail brings that habit back for AI coding agents.
 
-[![Tests](https://github.com/BalaM-10/paper-trail/actions/workflows/tests.yml/badge.svg)](https://github.com/BalaM-10/paper-trail/actions/workflows/tests.yml)
+[![Tests](https://github.com/BalaM-10/paper-trail/actions/workflows/tests.yml/badge.svg)](https://github.com/BalaM-10/paper-trail/actions/workflows/tests.yml) Live demo: https://balam-10.github.io/paper-trail/
 
 <!-- video: replace the next line with the link at submission -->
 Video: (link added at submission)
@@ -341,9 +341,11 @@ Paper Trail was built with Kiro, and it records its own building.
   guided tour, printer sounds), `paper-trail-clarity` (files the witness could
   not read, read evidence, the stamp legend, exact words),
   `paper-trail-feedback` (the agent is told at
-  its next prompt when its statement did not match) and `paper-trail-hardening`
+  its next prompt when its statement did not match), `paper-trail-hardening`
   (holes found by two outside reviewers: ignore rules changed mid-turn, skipped
-  folders, reads shown by commands, path forms). Each has requirements, a
+  folders, reads shown by commands, path forms) and `paper-trail-welcome` (what
+  three new visitors found: the install line on the top screen, roll ranges,
+  session names, picked rolls that start by themselves, link previews). Each has requirements, a
   design and tasks.
 - **Hooks** (`.kiro/hooks/`): `record-post-tool-use.json` and
   `record-file-delete.json` write the record; `witness-session-start.json`,

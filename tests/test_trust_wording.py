@@ -21,7 +21,8 @@ def test_the_readme_opens_with_the_sentence():
 def test_the_page_opens_with_the_same_sentence():
     header = _flat((ROOT / "web" / "src" / "components" / "Header.tsx").read_text(encoding="utf-8"))
     assert OPENING in header
-    assert header.index("Paper Trail</p>") < header.index(OPENING) < header.index("<h1>")
+    # the headline comes first, then this sentence (paper-trail-welcome, R2)
+    assert header.index("<h1>") < header.index(OPENING) < header.index("page-header__why")
 
 
 def _section(title: str) -> str:

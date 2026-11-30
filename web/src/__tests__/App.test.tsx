@@ -43,17 +43,16 @@ beforeEach(useDemoOnly);
 afterEach(() => vi.restoreAllMocks());
 
 describe("first load in demo mode", () => {
-  it("shows the product name, the question, the explanation and the repository link", async () => {
+  it("shows the question, what the tool is, the explanation and the repository links", async () => {
     await openDemo("https://example.org/paper-trail");
-    expect(screen.getByText("Paper Trail")).toBeInTheDocument();
+    expect(screen.getByText(/A working tool for Kiro\./)).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 1, name: "Did the agent do what it said?" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Pick a roll of paper, press PLAY/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View on GitHub" })).toHaveAttribute(
-      "href",
-      "https://example.org/paper-trail",
-    );
+    const links = screen.getAllByRole("link", { name: "View on GitHub" });
+    expect(links).toHaveLength(2); // under the header text, and at the bottom
+    for (const link of links) expect(link).toHaveAttribute("href", "https://example.org/paper-trail");
   });
   it("shows no repository link when the build has no address for it", async () => {
     await openDemo();
@@ -460,7 +459,8 @@ describe("the ghost clerk in the app", () => {
   it("stops saying the demo was preloaded once the visitor picks a session", async () => {
     await openDemo();
     fireEvent.click(screen.getByRole("button", { name: /Read main\.py and wrote a notes file/ }));
-    expect(clerk()).toHaveTextContent("Press PLAY to start");
+    // the picked roll starts by itself in a moment (paper-trail-welcome, R5)
+    expect(clerk()).toHaveTextContent("This roll starts by itself in a moment, or press PLAY.");
     expect(clerk()).not.toHaveTextContent("pre-loaded");
   });
 

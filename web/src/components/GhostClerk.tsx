@@ -99,7 +99,9 @@ export function ghostFor(i: GhostInput): { expression: Expression; message: stri
           ? i.autoStart
             ? "I've pre-loaded the interesting session. It starts by itself in a moment, or press PLAY."
             : "I've pre-loaded the interesting session. Press PLAY when ready."
-          : "Press PLAY to start. I'll stay here and watch.",
+          : i.autoStart
+            ? "This roll starts by itself in a moment, or press PLAY."
+            : "Press PLAY to start. I'll stay here and watch.",
       };
     case "playing":
       return {

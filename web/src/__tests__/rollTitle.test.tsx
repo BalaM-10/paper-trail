@@ -33,7 +33,7 @@ function roll(title: string, overallVerdict: string | null = "CONTRADICTED"): Ro
 function renderSpool(title: string, onSelect = () => {}) {
   render(
     <ul>
-      <SessionSpool meta={roll(title)} selected={false} source="demo" onSelect={onSelect} onVerified={() => {}} />
+      <SessionSpool meta={roll(title)} sessionName="Session A" selected={false} source="demo" onSelect={onSelect} onVerified={() => {}} />
     </ul>,
   );
   return screen.getByRole("button", { name: /Rewrote|Cleared/ });
