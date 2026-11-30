@@ -17,6 +17,7 @@ Constraints:
 - `summary` must be a single sentence with no newlines, ending with `.`.
 - Each list may be empty (`[]`).
 - No duplicate paths within a list.
+- In the created, modified and deleted lists, list the files that are different at the end of the turn.
 - Do not include `session_id`, `ts`, or `witness_seq` — the stop hook adds those.
 
 ## When this applies

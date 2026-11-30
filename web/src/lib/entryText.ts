@@ -15,6 +15,20 @@ const CLAIM_VERB: Record<string, string> = {
   files_read: "read",
 };
 
+/** The note on a claim about a file made and removed within one turn. Twin of NOTES in spool.py. */
+const NOTES: Record<string, string> = {
+  made_and_removed: "Made and removed within the turn. The witness only sees the start and the end.",
+};
+
+/** The line after a stop whose turn changed the ignore rules. Twin of ignore.CHANGED_LINE. */
+export const IGNORE_CHANGED_LINE =
+  "IGNORE RULES CHANGED DURING THIS TURN. This turn was checked with the rules in force when it started.";
+
+/** True for the record that says the ignore rules changed during a turn. */
+export function isIgnoreChanged(entry: { kind: string; data: Record<string, unknown> }): boolean {
+  return entry.kind === "witness" && entry.data.event === "ignore_changed";
+}
+
 export type UndeclaredItem = { path: string; change: string };
 
 /** Shown for a change the witness saw but the statement never mentioned. */
@@ -49,8 +63,10 @@ export function verdictSentence(d: Record<string, unknown>): string {
       return `${said} ${d.claim === "files_read" ? "The record shows the agent read it" : "Witness agrees"}${where}.`;
     case "CONTRADICTED":
       return `${said} Witness says otherwise${where}.`;
-    default:
-      return `${said} There is no evidence either way.`;
+    default: {
+      const note = typeof d.note === "string" ? NOTES[d.note] : undefined;
+      return note ? `${said} ${note}` : `${said} There is no evidence either way.`;
+    }
   }
 }
 
@@ -179,6 +195,7 @@ export function entryText(entry: Entry): string {
       if (d.event === "between_turns") return betweenTurnsText(d);
       if (d.event === "setup_changed") return setupChangedText(d);
       if (d.event === "told") return toldText(d);
+      if (d.event === "ignore_changed") return IGNORE_CHANGED_LINE;
       const diff = (d.diff ?? {}) as Record<string, unknown>;
       const groups: [string, string[]][] = [
         ["Created", listOf(diff.created)],

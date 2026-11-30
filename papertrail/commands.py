@@ -22,6 +22,11 @@ record as `.\\src\\a.py`. A word that starts with `./` is therefore read both fr
 the command's folder and from the project folder: the record cannot tell which one
 the agent typed.
 
+`read_paths` is what the verifier uses: the same walk, but a statement counts only
+when its program reads files (`cat`, `Get-Content`, `grep` and the others in
+READ_PROGRAMS), or runs the file as a script (`python x.py`, `node x.js`). A file
+named by `echo`, `rm`, `mv` or any other program is not evidence of a read.
+
 Standard library only: the stop hook imports this through the verifier. Pure
 functions, no file access: a command naming a file is not proof that it was read,
 and the sentence on the page says only that the record shows such a command.
@@ -140,6 +145,58 @@ def _folder_of(cwd: str | None) -> set[str]:
     return set() if joined.startswith("..") else {joined}
 
 
+#: Programs that read the files they are given (paper-trail-hardening, R3). Compared in
+#: lower case, by the last part of the first word, without ".exe".
+READ_PROGRAMS: frozenset[str] = frozenset({
+    "cat", "type", "get-content", "gc", "head", "tail", "more", "less", "grep", "findstr",
+    "select-string", "sls", "wc", "diff", "fc", "sort", "sed", "awk",
+})
+#: Programs that read one file: the script they run. Options that end the search for a
+#: script (code given inline, or a module) and options that take the next word as a value.
+SCRIPT_RUNNERS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
+    "python":  (frozenset({"-c", "-m"}), frozenset({"-w", "-x"})),
+    "python3": (frozenset({"-c", "-m"}), frozenset({"-w", "-x"})),
+    "py":      (frozenset({"-c", "-m"}), frozenset({"-w", "-x"})),
+    "node":    (frozenset({"-e", "-p", "--eval", "--print"}), frozenset({"-r", "--require"})),
+}
+
+
+def _program(word: str) -> str:
+    """`C:\\Python\\python.exe` -> `python`; `Get-Content` -> `get-content`."""
+    name = word.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return name[:-4] if name.endswith(".exe") else name
+
+
+def _script(words: list[str], no_script: frozenset[str], takes_value: frozenset[str]) -> list[str]:
+    """The script word a runner is given, as a one-word list, or [] if it runs none."""
+    rest = iter(words)
+    for word in rest:
+        option = word.lower()
+        if option in no_script:
+            return []
+        if option in takes_value:
+            next(rest, None)
+            continue
+        if word.startswith("-"):
+            continue
+        return [word]
+    return []
+
+
+def _read_words(words: list[str]) -> list[str]:
+    """The words of one statement that name a file the program reads."""
+    program = _program(words[0])
+    if program in READ_PROGRAMS:
+        return words[1:]
+    if program in SCRIPT_RUNNERS:
+        return _script(words[1:], *SCRIPT_RUNNERS[program])
+    return []  # echo, rm, mv, Write-Output and the rest: naming a file is not reading it
+
+
+def _named_words(words: list[str]) -> list[str]:
+    return words[1:] if _is_program(words[0]) else words
+
+
 def named_paths(command: str, cwd: str | None = ".") -> set[str]:
     """
     The project files a command names, as forward-slash paths relative to the project.
@@ -148,6 +205,21 @@ def named_paths(command: str, cwd: str | None = ".") -> set[str]:
     folder itself), as the recorder stores it. None means it was not recorded, and the
     command is taken to have run in the project folder.
     """
+    return _walk(command, cwd, _named_words)
+
+
+def read_paths(command: str, cwd: str | None = ".") -> set[str]:
+    """
+    The project files a command reads: those named by a statement whose program reads
+    files (READ_PROGRAMS), and the script a runner such as `python x.py` is given
+    (SCRIPT_RUNNERS). A file named by any other program (`echo src/a.py`, `rm a.txt`)
+    is not counted. Folders, `cd` and the rest work as in `named_paths`.
+    """
+    return _walk(command, cwd, _read_words)
+
+
+def _walk(command, cwd: str | None, pick) -> set[str]:
+    """The paths of the words `pick` chooses from each statement, read from the right folder."""
     if not isinstance(command, str) or not command.strip():
         return set()
     folders = _folder_of(cwd)
@@ -164,6 +236,6 @@ def named_paths(command: str, cwd: str | None = ".") -> set[str]:
             if stack:
                 folders = stack.pop()
             continue
-        for word in words[1:] if _is_program(words[0]) else words:
+        for word in pick(words):
             named |= _readings(folders, word)
     return named

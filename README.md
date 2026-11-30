@@ -123,14 +123,31 @@ always-on steering rule, so a Power does not replace `init`. See
   changed or deleted is checked against that snapshot.
 - A file it says it read is shown by the record, not by the witness. Reading a
   file changes nothing on disk, so the witness cannot see it. The record must
-  hold a file-tool call for that file, or a shell command in the same turn that
-  names it (`Get-Content notes.txt`, `cat src/a.py`, also when the command ran
-  in a subfolder). Otherwise the read is UNVERIFIED.
+  hold a file-tool call for that file, or a shell command in the same turn whose
+  program reads files and names it (`Get-Content notes.txt`, `cat src/a.py`,
+  `grep`, `Select-String` and similar, also when the command ran in a subfolder),
+  or runs it as a script with `python` or `node`. A command that names a file
+  without reading it (`echo notes.txt`, `rm notes.txt`) does not count. Otherwise
+  the read is UNVERIFIED.
+- A path is matched however it is written: with a leading `./`, with
+  backslashes, with doubled slashes, or as the full path of a file in the
+  project.
 - Whether the record was edited after it was written.
 
 **It does not prove**
 
 - That the code is correct.
+- A change made and undone inside one turn. The witness compares the folder at
+  the start and at the end of each turn, so a file made and removed again, or
+  changed and changed back, is not seen. A statement that says a file was made
+  and removed in the turn is UNVERIFIED, with a note saying why.
+- Who made a change during a turn. A change a person makes while the agent is
+  working looks the same as one the agent makes. Changes between two replies are
+  kept apart; changes during a reply are not.
+- Anything in `node_modules`, `__pycache__` and `.venv`, in any folder, or in
+  `build`, `dist`, `.git` and `.papertrail` at the top of the project. These are
+  not checked. A `build` or `dist` folder deeper down, inside another folder, is
+  checked.
 - Anything about a file the witness could not read (a file it could not open,
   or a folder it could not list). Such a file is listed on the paper, "Witness
   could not read N files", and claims about it are UNVERIFIED, never checked.
@@ -158,6 +175,15 @@ says so on a line of its own, whether or not the agent mentioned it:
 `RECORDING SETUP CHANGED DURING THIS TURN: <files>. Read this turn's record with care.`
 The page, the print file and the MCP tool `print_session` all show it. A change
 between two turns is mentioned in the between-turns line.
+
+**The ignore rules.** `.gitignore` is always snapshotted, even if it skips
+everything, and each snapshot keeps the rules it was read with. If the rules
+change during a turn, the whole turn is checked with the rules in force when it
+started, so a rule added mid-turn hides nothing, and the paper says
+`IGNORE RULES CHANGED DURING THIS TURN. This turn was checked with the rules in force when it started.`
+The new rules apply from the next turn. If a file the witness could read at the
+start of a turn cannot be read at the end, the turn cannot be SUPPORTED: it is
+UNVERIFIED, and the paper lists the file.
 
 ## How this differs
 
@@ -194,7 +220,7 @@ where the agent is told at the next prompt that it left out a file it deleted.
 python sample/run_cases.py
 ```
 
-Ten cases, each played in a temporary folder with the real hooks' code. The
+Fourteen cases, each played in a temporary folder with the real hooks' code. The
 script never touches the project's own record. For each case it prints what
 should happen, what did happen, and PASS or FAIL. `python sample/run_cases.py
 --write-readme` rewrites this table, and a test fails if the table is out of date.
@@ -212,6 +238,10 @@ should happen, what did happen, and PASS or FAIL. `python sample/run_cases.py
 | h) Read with a shell command | The agent reads two files with shell commands, one from a subfolder, and says so. | `SUPPORTED; reads shown by commands: docs/guide.md, notes.txt` | `SUPPORTED; reads shown by commands: docs/guide.md, notes.txt` | pass |
 | i) Told at the next prompt | The agent leaves out a file it made. At the next prompt it is told, once; the prompt after says nothing. | `CONTRADICTED; told once at the next prompt, naming extra.txt` | `CONTRADICTED; told once at the next prompt, naming extra.txt` | pass |
 | j) A file the witness cannot read | The witness cannot open one file during the turn; the agent claims it changed it. That claim is not checked. | `UNVERIFIED; not read: locked.txt` | `UNVERIFIED; not read: locked.txt` | pass |
+| k) Ignore rules changed mid-turn | The agent writes a .gitignore that skips everything, changes one file, deletes another and declares nothing. The turn is checked with the rules it started with. | `CONTRADICTED; undeclared: .gitignore, notes.txt, src/app.py; ignore rules changed` | `CONTRADICTED; undeclared: .gitignore, notes.txt, src/app.py; ignore rules changed` | pass |
+| l) A build folder deeper down | The agent changes a file and says so, and also makes a file in src/build/ that it does not mention. | `CONTRADICTED; undeclared: src/build/payload.py` | `CONTRADICTED; undeclared: src/build/payload.py` | pass |
+| m) Echo is not a read | The agent echoes one file's name and reads another with cat, and says it read both. | `UNVERIFIED; src/config.py SUPPORTED, src/security.py UNVERIFIED` | `UNVERIFIED; src/config.py SUPPORTED, src/security.py UNVERIFIED` | pass |
+| n) Path written with ./ | The agent makes src/new.py and declares it as ./src/new.py. | `SUPPORTED` | `SUPPORTED` | pass |
 <!-- cases:end -->
 
 ## The web page
@@ -309,9 +339,11 @@ Paper Trail was built with Kiro, and it records its own building.
   setup is watched, the EXCEPTIONS ONLY key, runnable test cases, what the
   record proves), `paper-trail-showtime` (the demo starts by itself, the
   guided tour, printer sounds), `paper-trail-clarity` (files the witness could
-  not read, read evidence, the stamp legend, exact words) and
+  not read, read evidence, the stamp legend, exact words),
   `paper-trail-feedback` (the agent is told at
-  its next prompt when its statement did not match). Each has requirements, a
+  its next prompt when its statement did not match) and `paper-trail-hardening`
+  (holes found by two outside reviewers: ignore rules changed mid-turn, skipped
+  folders, reads shown by commands, path forms). Each has requirements, a
   design and tasks.
 - **Hooks** (`.kiro/hooks/`): `record-post-tool-use.json` and
   `record-file-delete.json` write the record; `witness-session-start.json`,

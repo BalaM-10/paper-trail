@@ -1,5 +1,5 @@
 import { memo, type CSSProperties, type ReactNode } from "react";
-import { entryText, isSetupChanged, isTold } from "../lib/entryText";
+import { entryText, isIgnoreChanged, isSetupChanged, isTold } from "../lib/entryText";
 import { inkFor } from "../lib/ink";
 import type { DisplayEntry } from "../lib/synthesiseUndeclared";
 import { MarkerArrow } from "./MarkerArrow";
@@ -58,7 +58,8 @@ export const PrintLine = memo(function PrintLine({ entry, visible, isNext, selec
 
   const verdict = entry.kind === "verdict" ? String(entry.data.verdict) : null;
   const between = entry.kind === "witness" && entry.data.event === "between_turns";
-  const setup = isSetupChanged(entry);
+  // The ignore-rules line is as loud as the setup line: both say how to read the turn.
+  const setup = isSetupChanged(entry) || isIgnoreChanged(entry);
   const classes = [
     "print-line",
     between ? "print-line--between" : "",

@@ -4,13 +4,22 @@ import hashlib
 import os
 from pathlib import Path
 
-from papertrail.ignore import Matcher
+from papertrail.ignore import GITIGNORE, Matcher
 from papertrail.watch import is_setup, setup_paths
 
-EXCLUDE: frozenset[str] = frozenset({
-    '.git', '.papertrail', 'node_modules', '__pycache__', '.venv',
-    'dist', 'build',
-})
+#: Folders skipped at the top of the project only: `src/build/` is still watched.
+TOP_LEVEL_SKIP: frozenset[str] = frozenset({'.git', '.papertrail', 'build', 'dist'})
+#: Folders skipped at any depth: installed packages and caches.
+ANY_DEPTH_SKIP: frozenset[str] = frozenset({'node_modules', '__pycache__', '.venv'})
+#: Every skipped folder name, for callers that list them.
+EXCLUDE: frozenset[str] = TOP_LEVEL_SKIP | ANY_DEPTH_SKIP
+
+
+def is_skipped(path: str) -> bool:
+    """True if the relative path lies in a skipped folder (see TOP_LEVEL_SKIP, ANY_DEPTH_SKIP)."""
+    parts = [p for p in path.replace('\\', '/').split('/') if p not in ('', '.')]
+    folders = parts[:-1]
+    return bool(folders) and (folders[0] in TOP_LEVEL_SKIP or any(p in ANY_DEPTH_SKIP for p in folders))
 
 
 def snapshot(root: Path, matcher: Matcher | None = None) -> dict[str, dict[str, int | str]]:
@@ -20,8 +29,9 @@ def snapshot(root: Path, matcher: Matcher | None = None) -> dict[str, dict[str, 
 
 def read_project(root: Path, matcher: Matcher | None = None) -> tuple[dict[str, dict[str, int | str]], list[str]]:
     """
-    Walk root, skipping any directory whose name is in EXCLUDE at every depth, and
-    anything the project's .gitignore or the built-in list of caches ignores
+    Walk root, skipping the folders in TOP_LEVEL_SKIP at the top and those in
+    ANY_DEPTH_SKIP at any depth, and anything the project's .gitignore or the
+    built-in list of caches ignores
     (see papertrail/ignore.py). `matcher` is for tests; by default it is built from root.
 
     Returns (snapshot, unreadable).
@@ -53,7 +63,8 @@ def read_project(root: Path, matcher: Matcher | None = None) -> tuple[dict[str, 
         here = "" if here == "." else here + "/"
         # Prune excluded and ignored directories in-place so os.walk won't descend into
         # them. Nothing below a pruned folder is asked about, so `matches` is enough.
-        dirs[:] = [d for d in dirs if d not in EXCLUDE and not matcher.matches(here + d, True)]
+        skip = ANY_DEPTH_SKIP | (TOP_LEVEL_SKIP if not here else frozenset())
+        dirs[:] = [d for d in dirs if d not in skip and not matcher.matches(here + d, True)]
 
         for filename in files:
             if matcher.matches(here + filename, False):
@@ -68,8 +79,10 @@ def read_project(root: Path, matcher: Matcher | None = None) -> tuple[dict[str, 
                 continue
             result[rel] = {'size': size, 'sha256': sha256}
 
-    # The recording setup is always snapshotted, even where .gitignore would skip it.
-    for rel in setup_paths(root):
+    # The recording setup and the ignore rules are always snapshotted, even where
+    # .gitignore would skip them.
+    always = list(setup_paths(root)) + ([GITIGNORE] if (Path(root) / GITIGNORE).is_file() else [])
+    for rel in always:
         if rel in result:
             continue
         abs_path = Path(root) / rel
@@ -98,13 +111,30 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def without_ignored(snap: dict[str, dict], root: Path) -> dict[str, dict]:
+def without_ignored(snap: dict[str, dict], root: Path, matcher: Matcher | None = None) -> dict[str, dict]:
     """
     A snapshot taken before the ignore rule existed still lists cache files. Drop what
     the rule skips, so comparing it with a newer snapshot does not report them as deleted.
+    `matcher` is the rule to read it with; by default the project's current one.
     """
-    matcher = Matcher.load(root)
+    if matcher is None:
+        matcher = Matcher.load(root)
     return {p: v for p, v in snap.items() if is_setup(p) or not matcher.is_ignored(p, False)}
+
+
+def became_unreadable(baseline: dict[str, dict], unreadable_now, unreadable_before=()) -> list[str]:
+    """
+    The paths the witness could read at the baseline and cannot read now: a file the
+    baseline snapshot held, or a folder under which it held a file. Sorted.
+    """
+    before = set(unreadable_before)
+    found = []
+    for u in unreadable_now:
+        if u in before:
+            continue
+        if u in baseline or (u.endswith('/') and any(p.startswith(u) for p in baseline)):
+            found.append(u)
+    return sorted(found)
 
 
 def diff(

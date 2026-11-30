@@ -169,8 +169,11 @@ def test_a_file_that_becomes_unreadable_is_not_called_deleted_or_undeclared(tmp_
     stop = on_stop(PAYLOAD, tmp_path, tmp_path / "home")
     assert stop["data"]["diff"] == {"created": ["made.txt"], "deleted": [], "modified": []}
     assert stop["data"]["unreadable"] == ["notes.txt"] and "unreadable_before" not in stop["data"]
+    assert stop["data"]["became_unreadable"] == ["notes.txt"]
     overall = _overall(tmp_path)
-    assert overall["undeclared"] == [] and overall["verdict"] == "SUPPORTED"
+    # Not undeclared, but not SUPPORTED either: what happened to it is unknown
+    # (paper-trail-hardening, R6).
+    assert overall["undeclared"] == [] and overall["verdict"] == "UNVERIFIED"
 
 
 def test_a_file_that_becomes_readable_is_not_called_created(tmp_path, locks):

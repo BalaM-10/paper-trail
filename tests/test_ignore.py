@@ -261,10 +261,13 @@ def test_the_snapshot_never_stores_what_it_skipped(tmp_path):
     (tmp_path / ".gitignore").write_text("scratch/\n", encoding="utf-8")
     on_start(PAYLOAD, tmp_path, tmp_path / "home")
     text = (tmp_path / ".papertrail" / "ledger.jsonl").read_text(encoding="utf-8")
-    assert "secret-name" not in text
-    assert "scratch" not in text  # not even the pattern
+    assert "secret-name" not in text  # no skipped path, in the snapshot or anywhere
     (start,) = ledger.read(tmp_path / ".papertrail" / "ledger.jsonl")
     assert start["data"]["ignore"] == RULE_NAME
+    # The rules themselves are kept, so a turn whose rules change can be checked with the
+    # rules it started with (paper-trail-hardening, R1). They are patterns, not paths.
+    assert start["data"]["ignore_rules"] == ["scratch/"]
+    assert "scratch/secret-name-b" not in start["data"]["snapshot"]
 
 
 # ---------------------------------------------------------------------------

@@ -5,9 +5,13 @@ from pathlib import Path
 
 from papertrail import ledger as ledger_mod
 from papertrail.ignore import RULE_NAME as IGNORE_RULE, Matcher
-from papertrail.commands import named_paths
+from papertrail.commands import read_paths
+from papertrail.statement import clean_path
 from papertrail.watch import is_setup
-from papertrail.witness import EXCLUDE
+from papertrail.witness import is_skipped
+
+#: The note on both claims about a file made and removed within one turn.
+MADE_AND_REMOVED = "made_and_removed"
 
 
 def _norm(p: str) -> str:
@@ -16,6 +20,8 @@ def _norm(p: str) -> str:
     if sys.platform == "win32":
         p = p.lower()
     return p
+
+
 
 
 #: The tools that read a file, and the fields of their input that hold the path. Only
@@ -60,8 +66,8 @@ def _is_unknown(path: str, unknown: set[str]) -> bool:
 
 
 def _in_excluded(path: str) -> bool:
-    """True if any path segment is in EXCLUDE."""
-    return any(seg in EXCLUDE for seg in _norm(path).split("/"))
+    """True if the path lies in a folder the witness skips (see witness.is_skipped)."""
+    return is_skipped(_norm(path))
 
 
 def verify(
@@ -111,6 +117,7 @@ def verify(
                 "verdict":      e["data"]["verdict"],
                 "evidence_seq": e["data"]["evidence_seq"],
                 **({"named_by": e["data"]["named_by"]} if "named_by" in e["data"] else {}),
+                **({"note": e["data"]["note"]} if "note" in e["data"] else {}),
             }
             for e in ledger_entries
             if e["kind"] == "verdict"
@@ -141,19 +148,34 @@ def verify(
         and witness_entry["data"].get("baseline", "none") != "none"
     )
 
+    record_path = ledger_path if ledger_path is not None else _find_ledger_path(ledger_entries)
+    project_root = record_path.parent.parent
+
+    def key_of(p: str) -> str:
+        """A claim's path, cleaned and normalised, as every lookup below uses it."""
+        return _norm(clean_path(p, project_root))
+
     # A stop record that says it follows the ignore rule never saw the files the rule
-    # skips, so the witness has no evidence about them either way (see ignore.py).
+    # skips, so the witness has no evidence about them either way (see ignore.py). A stop
+    # that stores its rules is judged with them: a rule added later, or during the turn,
+    # does not change what that snapshot saw.
     matcher: Matcher | None = None
     if has_diff and witness_entry["data"].get("ignore") == IGNORE_RULE:
-        record_path = ledger_path if ledger_path is not None else _find_ledger_path(ledger_entries)
-        matcher = Matcher.load(record_path.parent.parent)
+        stored = witness_entry["data"].get("ignore_rules")
+        if isinstance(stored, list):
+            matcher = Matcher.from_rules([r for r in stored if isinstance(r, str)])
+        else:
+            matcher = Matcher.load(project_root)
     if has_diff:
         raw_diff = witness_entry["data"]["diff"]
         norm_created  = {_norm(p) for p in raw_diff.get("created",  [])}
         norm_modified = {_norm(p) for p in raw_diff.get("modified", [])}
         norm_deleted  = {_norm(p) for p in raw_diff.get("deleted",  [])}
+        snapshot_at_stop = witness_entry["data"].get("snapshot")
+        norm_at_stop = {_norm(p) for p in snapshot_at_stop} if isinstance(snapshot_at_stop, dict) else None
     else:
         norm_created = norm_modified = norm_deleted = set()
+        norm_at_stop = None
 
     # ------------------------------------------------------------------ #
     # Build tool-entry index for files_read                               #
@@ -191,13 +213,13 @@ def verify(
         command = ti.get("command")
         if isinstance(command, str):
             cwd = ti.get("cwd") if isinstance(ti.get("cwd"), str) else None
-            for named in named_paths(command, cwd):
+            for named in read_paths(command, cwd):
                 command_path_index.setdefault(_norm(named), []).append(e["seq"])
             continue
         if e["data"].get("tool_name") not in READ_TOOLS:
             continue
         for v in _read_paths(ti):
-            tool_path_index.setdefault(_norm(v).removeprefix("./"), []).append(e["seq"])
+            tool_path_index.setdefault(key_of(v), []).append(e["seq"])
 
     # ------------------------------------------------------------------ #
     # Verdict table                                                        #
@@ -212,9 +234,20 @@ def verify(
     }
     # The witness could not read these: a claim about them is not checked either way.
     unknown = _unknown_paths(witness_entry)
+    # Said to be both created and deleted, and in neither snapshot: if it happened, it
+    # happened between the two snapshots, where the witness cannot see.
+    made_and_removed = (
+        {key_of(p) for p in statement.get("files_created", [])}
+        & {key_of(p) for p in statement.get("files_deleted", [])}
+    )
+    if norm_at_stop is not None:
+        made_and_removed -= norm_at_stop | norm_deleted
+    else:
+        made_and_removed = set()
     for claim_key, norm_set in claim_map.items():
         for path in statement.get(claim_key, []):
-            if _is_unknown(path, unknown):
+            key = key_of(path)
+            if _is_unknown(key, unknown):
                 verdicts.append({
                     "path":         path,
                     "claim":        claim_key,
@@ -228,8 +261,8 @@ def verify(
                     "verdict":      "UNVERIFIED",
                     "evidence_seq": [],
                 })
-            elif _in_excluded(path) or (
-                matcher is not None and not is_setup(path) and matcher.is_ignored(path)
+            elif _in_excluded(key) or (
+                matcher is not None and not is_setup(key) and matcher.is_ignored(key)
             ):
                 verdicts.append({
                     "path":         path,
@@ -237,7 +270,15 @@ def verify(
                     "verdict":      "UNVERIFIED",
                     "evidence_seq": [],
                 })
-            elif _norm(path) in norm_set:
+            elif claim_key in ("files_created", "files_deleted") and key in made_and_removed:
+                verdicts.append({
+                    "path":         path,
+                    "claim":        claim_key,
+                    "verdict":      "UNVERIFIED",
+                    "evidence_seq": [],
+                    "note":         MADE_AND_REMOVED,
+                })
+            elif key in norm_set:
                 verdicts.append({
                     "path":         path,
                     "claim":        claim_key,
@@ -256,7 +297,8 @@ def verify(
     # cannot see it: only the record can. A file tool comes first; a command that names
     # the file is the next best, and the verdict says which it was.
     for path in statement.get("files_read", []):
-        if _is_unknown(path, unknown):
+        key = key_of(path)
+        if _is_unknown(key, unknown):
             verdicts.append({
                 "path":         path,
                 "claim":        "files_read",
@@ -264,8 +306,7 @@ def verify(
                 "evidence_seq": [],
             })
             continue
-        key = _norm(path).removeprefix("./")
-        seqs = tool_path_index.get(_norm(path), []) or tool_path_index.get(key, [])
+        seqs = tool_path_index.get(key, [])
         by_command = sorted(set(command_path_index.get(key, [])))
         if seqs:
             verdicts.append({
@@ -296,7 +337,7 @@ def verify(
     undeclared: list[dict] = []
     if has_diff:
         all_claimed = {
-            _norm(p)
+            key_of(p)
             for key in ("files_created", "files_modified", "files_deleted")
             for p in statement.get(key, [])
         }
@@ -314,16 +355,17 @@ def verify(
     # ------------------------------------------------------------------ #
     if any(v["verdict"] == "CONTRADICTED" for v in verdicts) or undeclared:
         overall = "CONTRADICTED"
-    elif all(v["verdict"] == "SUPPORTED" for v in verdicts):
+    elif all(v["verdict"] == "SUPPORTED" for v in verdicts) and not _became_unreadable(witness_entry):
         overall = "SUPPORTED"
     else:
+        # Something the statement says is unchecked, or a file the witness could read at
+        # the start of the turn could not be read at the end: what happened to it is unknown.
         overall = "UNVERIFIED"
 
     # ------------------------------------------------------------------ #
     # Ledger writes                                                        #
     # ------------------------------------------------------------------ #
-    if ledger_path is None:
-        ledger_path = _find_ledger_path(ledger_entries)
+    ledger_path = record_path
 
     for v in verdicts:
         record = {
@@ -335,6 +377,8 @@ def verify(
         }
         if "named_by" in v:
             record["named_by"] = v["named_by"]
+        if "note" in v:
+            record["note"] = v["note"]
         ledger_mod.append(ledger_path, session_id, "verdict", record)
 
     all_evidence = sorted({seq for v in verdicts for seq in v["evidence_seq"]})
@@ -351,6 +395,14 @@ def verify(
         "undeclared": undeclared,
         "overall":    overall,
     }
+
+
+def _became_unreadable(witness_entry: dict | None) -> bool:
+    """True if the stop says a file readable at the baseline could not be read at stop."""
+    if witness_entry is None:
+        return False
+    value = witness_entry["data"].get("became_unreadable")
+    return isinstance(value, list) and any(isinstance(v, str) for v in value)
 
 
 def _find_ledger_path(ledger_entries: list[dict]) -> Path:

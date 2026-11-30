@@ -20,12 +20,16 @@ comes from the ledger, which never holds them.
 import textwrap
 from pathlib import Path
 
-from papertrail import ledger, rolls, watch
+from papertrail import ignore, ledger, rolls, watch
 from papertrail.outcome import NO_STATEMENT, is_overall, valid_session_id
 
 WIDTH = 80
 
 TOOL_VERB = {"read_file": "read", "fs_write": "wrote", "str_replace": "edited"}
+#: The note on a claim about a file made and removed within one turn (verifier.MADE_AND_REMOVED).
+NOTES = {
+    "made_and_removed": "Made and removed within the turn. The witness only sees the start and the end.",
+}
 CLAIM_VERB = {
     "files_created": "created",
     "files_modified": "changed",
@@ -75,6 +79,9 @@ def verdict_sentence(d: dict) -> str:
         return f"{said} {who}{where}."
     if verdict == "CONTRADICTED":
         return f"{said} Witness says otherwise{where}."
+    note = NOTES.get(str(d.get("note")))
+    if note:
+        return f"{said} {note}"
     return f"{said} There is no evidence either way."
 
 
@@ -164,6 +171,8 @@ def entry_text(entry: dict) -> str:
             return setup_changed_text(d)
         if d.get("event") == "told":
             return told_text(d)
+        if d.get("event") == "ignore_changed":
+            return ignore.CHANGED_LINE
         diff = d.get("diff") or {}
         groups = [
             ("Created", _list(diff.get("created"))),
@@ -281,7 +290,8 @@ def render(entries: list[dict], session_id: str, chain: tuple[bool, int | None])
             out.extend(_wrap(header, WIDTH))
         out.append(rule)
         for number, text in rows:
-            loud = text.startswith(watch.LOUD_START)  # the setup line stands out on paper
+            # the setup line and the ignore-rules line stand out on paper
+            loud = text.startswith(watch.LOUD_START) or text == ignore.CHANGED_LINE
             if loud:
                 out.append("*" * WIDTH)
             first, *rest = _wrap(text, WIDTH - gutter)

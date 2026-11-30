@@ -102,11 +102,11 @@ def result_for(root: Path, session_id: str, n: int | None = None) -> dict | None
         path = root / ".papertrail" / "statements" / f"{session_id}-{n}.json"
         if not path.exists():
             return None
-        stmt = statement_mod.parse(path)
+        stmt = statement_mod.parse(path, root)
         return verifier.verify(stmt, entries, session_id, ledger_path=ledger_path)
 
     files = statement_files(root, session_id)
-    stmt = statement_mod.parse(files[-1][1]) if files else None
+    stmt = statement_mod.parse(files[-1][1], root) if files else None
     silent = latest_no_statement(entries, session_id)
     if stmt is None and silent is None:
         return None

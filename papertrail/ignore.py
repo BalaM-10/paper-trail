@@ -10,11 +10,17 @@ What is read from `.gitignore` (the project's top-level file only):
 - a `/` at the end matches folders only;
 - `*`, `?` and `[...]` never match `/`; `**` matches any number of folders;
 - `\\#`, `\\!` and `\\ ` stand for the plain character;
-- a file inside an ignored folder stays ignored, as in git.
+- a file inside an ignored folder stays ignored, as in git;
+- the top-level `.gitignore` itself is never ignored, even by `*`.
+
+Each snapshot record stores the rule lines it was read with (`project_rules`) and
+their fingerprint (`rules_sha256`), so a turn whose rules changed can be checked
+with the rules it started with (see .kiro/specs/paper-trail-hardening/design.md).
 
 Nested `.gitignore` files, `.git/info/exclude` and the global ignore file are not
 read. See .kiro/specs/paper-trail-ignore/design.md.
 """
+import hashlib
 import re
 import sys
 from dataclasses import dataclass
@@ -126,26 +132,58 @@ def _parse(line: str, ignore_case: bool) -> _Rule | None:
         return None
 
 
+#: The line printed after a stop whose turn changed the ignore rules. Twin of
+#: IGNORE_CHANGED_LINE in web/src/lib/entryText.ts.
+CHANGED_LINE = (
+    "IGNORE RULES CHANGED DURING THIS TURN. "
+    "This turn was checked with the rules in force when it started."
+)
+
+#: The file that holds the rules. It is always snapshotted and never ignored, even by
+#: `*`: a turn that changes the rules must show that change (paper-trail-hardening, R1).
+GITIGNORE = ".gitignore"
+
+
+def project_rules(root: Path) -> list[str]:
+    """
+    The rule lines of the project's top-level .gitignore, as stored in a snapshot record:
+    line ends removed, blank lines and comments dropped. Empty when there is no file.
+    """
+    try:
+        text = (Path(root) / GITIGNORE).read_bytes().decode("utf-8-sig", errors="replace")
+    except OSError:
+        return []
+    lines = (line.rstrip("\r") for line in text.split("\n"))
+    return [line for line in lines if line.strip() and not line.startswith("#")]
+
+
+def rules_sha256(rules: list[str]) -> str:
+    """The fingerprint of a list of rule lines. Two snapshots compare these, not the text."""
+    return hashlib.sha256("\n".join(rules).encode("utf-8")).hexdigest()
+
+
 class Matcher:
     """Answers "is this path ignored?" for paths relative to the project folder, with `/`."""
 
     def __init__(self, lines: list[str] | tuple[str, ...] = (), ignore_case: bool = False) -> None:
         rules = (_parse(line, ignore_case) for line in lines)
         self._rules: tuple[_Rule, ...] = tuple(r for r in rules if r is not None)
+        self._ignore_case = ignore_case
+
+    @classmethod
+    def from_rules(cls, rules: list[str] | tuple[str, ...]) -> "Matcher":
+        """The built-in list followed by these .gitignore lines (from the project or a record)."""
+        return cls(list(BUILTIN) + [r for r in rules if isinstance(r, str)], ignore_case=sys.platform == "win32")
 
     @classmethod
     def load(cls, root: Path) -> "Matcher":
         """The built-in list followed by the project's top-level .gitignore, if it has one."""
-        lines: list[str] = list(BUILTIN)
-        try:
-            text = (Path(root) / ".gitignore").read_bytes().decode("utf-8-sig", errors="replace")
-            lines += text.split("\n")
-        except OSError:
-            pass
-        return cls(lines, ignore_case=sys.platform == "win32")
+        return cls.from_rules(project_rules(root))
 
     def matches(self, path: str, is_dir: bool = False) -> bool:
         """The decision for this path alone. The caller knows no folder above it is ignored."""
+        if not is_dir and (path.lower() if self._ignore_case else path) == GITIGNORE:
+            return False  # the rules themselves are always watched
         result = False
         for rule in self._rules:
             if rule.folders_only and not is_dir:

@@ -11,7 +11,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from papertrail import ledger, verifier, watch, witness
+from papertrail import ignore, ledger, verifier, watch, witness
 from papertrail.ignore import RULE_NAME as IGNORE_RULE
 from papertrail import statement as statement_mod
 from papertrail.outcome import NO_STATEMENT, last_overall, undeclared_from_diff
@@ -23,9 +23,25 @@ def on_start(payload: dict, root: Path, home: Path) -> dict:
     session_id: str = payload.get("session_id", "unknown")
     ledger_path = root / ".papertrail" / "ledger.jsonl"
 
-    snap, unreadable = witness.read_project(root)
+    rules = ignore.project_rules(root)
+    snap, unreadable = witness.read_project(root, ignore.Matcher.from_rules(rules))
     return ledger.append(ledger_path, session_id, "witness",
-                         _with_unreadable({"event": "start", "snapshot": snap, "ignore": IGNORE_RULE}, unreadable))
+                         _with_unreadable({"event": "start", "snapshot": snap, **_rules_fields(rules)}, unreadable))
+
+
+def _rules_fields(rules: list[str]) -> dict:
+    """The fields that say which ignore rules a snapshot was read with."""
+    return {"ignore": IGNORE_RULE, "ignore_rules": list(rules), "ignore_sha256": ignore.rules_sha256(rules)}
+
+
+def _stored_rules(entry: dict | None) -> tuple[list[str], str] | None:
+    """(rules, fingerprint) stored in a snapshot record, or None for older records."""
+    if entry is None:
+        return None
+    rules, sha = entry["data"].get("ignore_rules"), entry["data"].get("ignore_sha256")
+    if not isinstance(rules, list) or not isinstance(sha, str):
+        return None
+    return [r for r in rules if isinstance(r, str)], sha
 
 
 def _with_unreadable(data: dict, unreadable: list[str], before: list[str] | None = None) -> dict:
@@ -71,7 +87,8 @@ def on_turn_start(payload: dict, root: Path, home: Path) -> dict:
     """
     session_id: str = payload.get("session_id", "unknown")
     ledger_path = root / ".papertrail" / "ledger.jsonl"
-    snap, unreadable = witness.read_project(root)
+    rules = ignore.project_rules(root)
+    snap, unreadable = witness.read_project(root, ignore.Matcher.from_rules(rules))
     earlier = None
     for e in ledger.read(ledger_path):
         if (
@@ -82,7 +99,7 @@ def on_turn_start(payload: dict, root: Path, home: Path) -> dict:
         ):
             earlier = e
     turn_entry = ledger.append(ledger_path, session_id, "witness", _with_unreadable({
-        "event": "turn", "snapshot": snap, "ignore": IGNORE_RULE,
+        "event": "turn", "snapshot": snap, **_rules_fields(rules),
     }, unreadable))
     if earlier is not None:
         unknown = set(unreadable) | set(_unreadable_of(earlier))
@@ -115,7 +132,6 @@ def on_stop(payload: dict, root: Path, home: Path) -> dict:
     session_id: str = payload.get("session_id", "unknown")
     ledger_path = root / ".papertrail" / "ledger.jsonl"
 
-    snap_new, unreadable_new = witness.read_project(root)
     entries = ledger.read(ledger_path)
 
     # --- 1. Determine diff baseline ---
@@ -158,27 +174,45 @@ def on_stop(payload: dict, root: Path, home: Path) -> dict:
                 baseline_label = "start"
                 break
     unreadable_before = _unreadable_of(baseline_entry)
-    # --- 2. Compute diff ---
+
+    # --- 2. The ignore rules, then the snapshot ---
+    # If the rules changed during the turn, the whole turn is read with the rules it
+    # started with: a rule added mid-turn must not hide what changed. The new rules
+    # apply from the next turn. A baseline with no stored rules (an older record) is
+    # read with today's rules, as before.
+    rules_now = ignore.project_rules(root)
+    stored = _stored_rules(baseline_entry)
+    rules_changed = stored is not None and stored[1] != ignore.rules_sha256(rules_now)
+    rules_used = stored[0] if rules_changed else rules_now
+    matcher = ignore.Matcher.from_rules(rules_used)
+    snap_new, unreadable_new = witness.read_project(root, matcher)
+
+    # --- 3. Compute diff ---
     if baseline_snap is not None:
-        # The baseline is read through today's rule too: an older snapshot, or one taken
-        # before .gitignore changed, must not report skipped files as deleted.
+        # The baseline is read through the same rule: an older snapshot, or one taken
+        # before .gitignore changed between turns, must not report skipped files as deleted.
         # What either snapshot could not read is left out: the witness cannot say what happened to it.
         unknown = set(unreadable_new) | set(unreadable_before)
-        diff = witness.diff(witness.without_ignored(baseline_snap, root), snap_new, unknown)
+        diff = witness.diff(witness.without_ignored(baseline_snap, root, matcher), snap_new, unknown)
+        lost = witness.became_unreadable(baseline_snap, unreadable_new, unreadable_before)
     else:
         diff = {"created": [], "deleted": [], "modified": []}
+        lost = []
 
-    # --- 3. Append witness/stop entry ---
-    stop_entry = ledger.append(
-        ledger_path, session_id, "witness",
-        _with_unreadable({
-            "event":    "stop",
-            "snapshot": snap_new,
-            "diff":     diff,
-            "baseline": baseline_label,
-            "ignore":   IGNORE_RULE,
-        }, unreadable_new, unreadable_before),
-    )
+    stop_data = _with_unreadable({
+        "event":    "stop",
+        "snapshot": snap_new,
+        "diff":     diff,
+        "baseline": baseline_label,
+        **_rules_fields(rules_used),
+    }, unreadable_new, unreadable_before)
+    if rules_changed:
+        stop_data["ignore_rules_changed"] = True
+    if lost:  # readable at the baseline, not now: the turn cannot be fully checked
+        stop_data["became_unreadable"] = lost
+
+    # --- 4. Append witness/stop entry ---
+    stop_entry = ledger.append(ledger_path, session_id, "witness", stop_data)
     witness_seq = stop_entry["seq"]
 
     # --- 3b. The recording setup changed during this turn: say so on its own line,
@@ -194,7 +228,16 @@ def on_stop(payload: dict, root: Path, home: Path) -> dict:
             "evidence_seq": [witness_seq],
         })
 
-    # --- 4. Promote statement.json if present and valid ---
+    # --- 4b. The ignore rules changed during this turn: a line of its own.
+    if rules_changed:
+        ledger.append(ledger_path, session_id, "witness", {
+            "event":        "ignore_changed",
+            "baseline":     baseline_label,
+            "witness_seq":  witness_seq,
+            "evidence_seq": [witness_seq],
+        })
+
+    # --- 5. Promote statement.json if present and valid ---
     promoted = False
     stmt_path = root / ".papertrail" / "statement.json"
     if stmt_path.exists():
@@ -230,7 +273,7 @@ def on_stop(payload: dict, root: Path, home: Path) -> dict:
             promoted = True
             _check_statement(ledger_path, session_id, out)
 
-    # --- 5. Changes but no statement: say so ---
+    # --- 6. Changes but no statement: say so ---
     if not promoted:
         _record_no_statement(ledger_path, session_id, stop_entry, diff, scope)
 
@@ -245,7 +288,7 @@ def _check_statement(ledger_path: Path, session_id: str, statement_file: Path) -
     Never raises: a failure becomes an error record.
     """
     try:
-        stmt = statement_mod.parse(statement_file)
+        stmt = statement_mod.parse(statement_file, ledger_path.parent.parent)
         verifier.verify(stmt, ledger.read(ledger_path), session_id, ledger_path=ledger_path)
     except Exception as exc:  # the hook must never disturb the agent
         try:
