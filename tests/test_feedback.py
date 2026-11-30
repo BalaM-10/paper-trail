@@ -293,6 +293,56 @@ def test_the_note_follows_the_privacy_rules_of_the_record(tmp_path):
     assert "[path]/c.txt created" in text
 
 
+def _long_root(tmp_path: Path) -> Path:
+    """A project folder far longer than one path may be in the note, on any system.
+
+    macOS temporary folders (/private/var/folders/...) are this long by themselves; here
+    the length is made on purpose, so Windows and Linux catch the same mistake. It stays
+    under Windows' 260-character limit for the record file inside it.
+    """
+    root = tmp_path / ("long-project-folder-" + "x" * 90)
+    assert len(str(root)) > feedback.MAX_PATH
+    return root
+
+
+def _contradicted_with(root: Path, undeclared: list[dict]) -> None:
+    _raw_record(root, [
+        ("witness", {"event": "turn", "snapshot": {}}),
+        ("witness", {"event": "stop", "snapshot": {}, "diff": {}, "baseline": "turn:1"}),
+        ("verdict", {"kind_detail": "statement_overall", "verdict": "CONTRADICTED", "witness_seq": 2,
+                     "evidence_seq": [2], "undeclared": undeclared}),
+    ])
+
+
+def test_a_long_project_folder_is_removed_before_paths_are_measured(tmp_path):
+    root = _long_root(tmp_path)
+    home = tmp_path / ("long-home-folder-" + "z" * 90)  # its own long folder, outside the project
+    assert len(str(home)) > feedback.MAX_PATH
+    _contradicted_with(root, [
+        {"path": str(root / "secret" / "a.txt"), "change": "deleted"},
+        {"path": str(home / "b.txt"), "change": "created"},
+    ])
+    turn = ledger.append(root / ".papertrail" / "ledger.jsonl", SID, "witness", {"event": "turn", "snapshot": {}})
+    text = feedback.after_turn_start(PAYLOAD, root, home, turn)
+    # short once scrubbed, so never cut: the whole relative name, forward slashes, no "./"
+    assert "the witness saw secret/a.txt deleted, ~/b.txt created." in text
+    assert "..." not in text
+    assert "long-project-folder" not in text and "long-home-folder" not in text and str(tmp_path) not in text
+    assert len(text) < feedback.MAX_CHARS
+
+
+def test_a_path_still_too_long_after_scrubbing_is_cut_and_keeps_its_relative_start(tmp_path):
+    root = _long_root(tmp_path)
+    deep = "deep/" + "y" * 200 + ".txt"
+    _contradicted_with(root, [{"path": str(root / deep), "change": "changed"}])
+    turn = ledger.append(root / ".papertrail" / "ledger.jsonl", SID, "witness", {"event": "turn", "snapshot": {}})
+    text = feedback.after_turn_start(PAYLOAD, root, root / "home", turn)
+    shown = text.split("the witness saw ", 1)[1].split(" changed.", 1)[0]
+    assert shown.startswith("deep/yyy") and shown.endswith("...")
+    assert len(shown) == feedback.MAX_PATH
+    assert "[path]" not in text and "long-project-folder" not in text
+
+
 def test_if_anything_private_would_still_be_printed_no_files_are_named(tmp_path, monkeypatch):
     home = tmp_path / "home"
     _raw_record(tmp_path, [

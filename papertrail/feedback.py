@@ -152,6 +152,17 @@ def _sentences(verdict: str, left_out: list[tuple[str, str]], wrong: list[tuple[
 # The hook's entry point
 # ---------------------------------------------------------------------------
 
+def _scrub_path(path: str, root: Path, home: Path) -> str:
+    """
+    One path under the record's privacy rules, written the way the record writes
+    paths: forward slashes, and relative to the project folder without a "./".
+    """
+    cleaned = privacy.scrub(path, Path(root), Path(home)).replace("\\", "/")
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    return cleaned or "."
+
+
 def after_turn_start(payload: dict, root: Path, home: Path, turn_entry: dict) -> str | None:
     """
     Called by the turn-start hook after it recorded `turn_entry`. Returns the note to
@@ -171,6 +182,11 @@ def after_turn_start(payload: dict, root: Path, home: Path, turn_entry: dict) ->
 
     kind = verdict["data"]["verdict"]
     left_out, wrong = what_to_say(verdict, entries)
+    # Scrub each path first, then measure: a long absolute path is often a short
+    # relative one once the project folder is removed, and must never be cut before
+    # that (cut first, the project folder no longer matches and the name is lost).
+    left_out = [(_scrub_path(p, root, home), c) for p, c in left_out]
+    wrong = [(_scrub_path(p, root, home), c) for p, c in wrong]
     text = privacy.scrub(note(kind, left_out, wrong), Path(root), Path(home))
     if privacy.find(text):
         text = note(kind, left_out, wrong, limit=0)  # something private is still there: name no files
