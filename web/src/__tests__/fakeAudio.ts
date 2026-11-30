@@ -5,7 +5,8 @@
   test fails if the page ever tries to.
 */
 
-type Log = { sources: number; oscillators: string[]; curves: number; resumed: number; closed: number };
+type Played = { when: number; seconds: number; data: Float32Array | null };
+type Log = { sources: number; oscillators: string[]; curves: number; resumed: number; closed: number; played: Played[]; stopped: number };
 
 function param() {
   return {
@@ -13,6 +14,7 @@ function param() {
     setValueAtTime() {},
     linearRampToValueAtTime() {},
     exponentialRampToValueAtTime() {},
+    setTargetAtTime() {},
     setValueCurveAtTime(this: unknown) {
       FakeAudioContext.log.curves += 1;
     },
@@ -25,11 +27,11 @@ function node() {
 
 export class FakeAudioContext {
   static created = 0;
-  static log: Log = { sources: 0, oscillators: [], curves: 0, resumed: 0, closed: 0 };
+  static log: Log = { sources: 0, oscillators: [], curves: 0, resumed: 0, closed: 0, played: [], stopped: 0 };
 
   static reset(): void {
     FakeAudioContext.created = 0;
-    FakeAudioContext.log = { sources: 0, oscillators: [], curves: 0, resumed: 0, closed: 0 };
+    FakeAudioContext.log = { sources: 0, oscillators: [], curves: 0, resumed: 0, closed: 0, played: [], stopped: 0 };
   }
 
   currentTime = 0;
@@ -55,14 +57,22 @@ export class FakeAudioContext {
   }
 
   createBufferSource() {
-    return {
+    const source = {
       ...node(),
-      buffer: null as unknown,
-      start() {
+      buffer: null as null | { duration: number; getChannelData: () => Float32Array },
+      start(when = 0) {
         FakeAudioContext.log.sources += 1;
+        FakeAudioContext.log.played.push({
+          when,
+          seconds: source.buffer?.duration ?? 0,
+          data: source.buffer ? source.buffer.getChannelData() : null,
+        });
       },
-      stop() {},
+      stop() {
+        FakeAudioContext.log.stopped += 1;
+      },
     };
+    return source;
   }
 
   createOscillator() {

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { SESSION_B, commandSeq, demoText, ok } from "./demo";
+import { STAMP_DELAY } from "../lib/sound";
 import { FakeAudioContext, installFakeAudio, snapshotLog } from "./fakeAudio";
 
 let uninstall: (() => void) | null = null;
@@ -87,26 +88,34 @@ describe("the SOUND key", () => {
     expect(FakeAudioContext.created).toBe(1);
     expect(FakeAudioContext.log.resumed).toBe(1); // asked inside the key press
 
+    const played = () => FakeAudioContext.log.played;
     const before = snapshotLog();
     press("Feed one line"); // the snapshot at the start: no stamp
-    expect(snapshotLog().sources - before.sources).toBe(7);
-    expect(snapshotLog().oscillators).toEqual(before.oscillators);
+    expect(snapshotLog().sources - before.sources).toBe(1); // one sound: the head's run of strikes
+    expect(played().at(-1)!.seconds).toBeGreaterThanOrEqual(0.15); // the first line has room to sweep
 
     for (let i = 0; i < 3; i++) press("Feed one line"); // tool, stop, statement
     const beforeStamp = snapshotLog();
     press("Feed one line"); // the first verdict line: its stamp lands
-    expect(snapshotLog().sources - beforeStamp.sources).toBe(7 + 1);
-    expect(snapshotLog().oscillators.slice(beforeStamp.oscillators.length)).toEqual(["sine"]);
+    expect(snapshotLog().sources - beforeStamp.sources).toBe(2); // the line, and the thud
+    const [line, thud] = played().slice(-2);
+    expect(thud.when - line.when).toBeGreaterThanOrEqual(STAMP_DELAY - 0.001); // timed with the stamp
 
     const beforeSkip = snapshotLog();
     press("Skip to end");
     expect(snapshotLog().sources - beforeSkip.sources).toBe(1);
-    expect(snapshotLog().oscillators.slice(beforeSkip.oscillators.length)).toEqual(["square"]);
+    expect(played().at(-1)!.seconds).toBeGreaterThanOrEqual(0.55); // one burst of about 600 ms
 
     const beforeTear = snapshotLog();
     press("Tamper with the paper");
     await within(screen.getByRole("status", { name: "Paper status" })).findByText(`Paper torn at line ${commandSeq(SESSION_B)}`);
-    await waitFor(() => expect(snapshotLog().curves - beforeTear.curves).toBe(1));
+    await waitFor(() => expect(snapshotLog().sources - beforeTear.sources).toBe(1));
+    expect(played().at(-1)!.seconds).toBeGreaterThanOrEqual(0.35);
+    expect(played().at(-1)!.seconds).toBeLessThanOrEqual(0.45);
+
+    // and no sound on the page ever used an oscillator
+    expect(snapshotLog().oscillators).toEqual([]);
+    expect(snapshotLog().curves).toBe(0);
   });
 
   it("SKIP TO END on a long roll is still one burst, not a click per line", async () => {
@@ -140,7 +149,7 @@ describe("the SOUND key", () => {
     expect(sound()).toHaveAttribute("aria-pressed", "true");
     const before = snapshotLog();
     press("Feed one line");
-    expect(snapshotLog().sources - before.sources).toBe(7);
+    expect(snapshotLog().sources - before.sources).toBe(1);
   });
 
   it("choosing another roll is quiet: only printing makes a sound", async () => {
