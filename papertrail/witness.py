@@ -14,20 +14,41 @@ EXCLUDE: frozenset[str] = frozenset({
 
 
 def snapshot(root: Path, matcher: Matcher | None = None) -> dict[str, dict[str, int | str]]:
+    """The snapshot alone, for callers that do not need the list of unreadable paths."""
+    return read_project(root, matcher)[0]
+
+
+def read_project(root: Path, matcher: Matcher | None = None) -> tuple[dict[str, dict[str, int | str]], list[str]]:
     """
     Walk root, skipping any directory whose name is in EXCLUDE at every depth, and
     anything the project's .gitignore or the built-in list of caches ignores
     (see papertrail/ignore.py). `matcher` is for tests; by default it is built from root.
 
-    Returns {forward_slash_relative_path: {"size": int, "sha256": str}}.
-    SHA-256 is computed in 64 KB chunks. Files that cannot be read are silently
-    skipped. What was skipped is not recorded.
+    Returns (snapshot, unreadable).
+    snapshot:   {forward_slash_relative_path: {"size": int, "sha256": str}}, where the
+                SHA-256 covers the file's full contents (read in 64 KB chunks).
+    unreadable: the sorted relative paths the witness could not read: a file whose
+                size or contents could not be read, or a folder it could not list
+                (with a trailing "/"). They are not in the snapshot, and the record says
+                so, so a claim about them is never taken as checked.
     """
     if matcher is None:
         matcher = Matcher.load(root)
     result: dict[str, dict[str, int | str]] = {}
+    unreadable: set[str] = set()
 
-    for dirpath, dirs, files in os.walk(root, topdown=True):
+    def cannot_list(error: OSError) -> None:
+        name = getattr(error, "filename", None)
+        if name is None:
+            return
+        try:
+            rel = Path(name).relative_to(root).as_posix()
+        except ValueError:
+            return
+        if rel not in (".", ""):
+            unreadable.add(rel.rstrip("/") + "/")
+
+    for dirpath, dirs, files in os.walk(root, topdown=True, onerror=cannot_list):
         here = Path(dirpath).relative_to(root).as_posix()
         here = "" if here == "." else here + "/"
         # Prune excluded and ignored directories in-place so os.walk won't descend into
@@ -38,13 +59,13 @@ def snapshot(root: Path, matcher: Matcher | None = None) -> dict[str, dict[str, 
             if matcher.matches(here + filename, False):
                 continue
             abs_path = Path(dirpath) / filename
+            rel = abs_path.relative_to(root).as_posix()
             try:
                 size = abs_path.stat().st_size
                 sha256 = _sha256(abs_path)
             except OSError:
+                unreadable.add(rel)
                 continue
-
-            rel = abs_path.relative_to(root).as_posix()
             result[rel] = {'size': size, 'sha256': sha256}
 
     # The recording setup is always snapshotted, even where .gitignore would skip it.
@@ -55,9 +76,18 @@ def snapshot(root: Path, matcher: Matcher | None = None) -> dict[str, dict[str, 
         try:
             result[rel] = {'size': abs_path.stat().st_size, 'sha256': _sha256(abs_path)}
         except OSError:
+            unreadable.add(rel)
             continue
+        unreadable.discard(rel)
 
-    return result
+    return result, sorted(unreadable)
+
+
+def unknown(path: str, unreadable) -> bool:
+    """True if the witness could not read this path, or it lies in a folder it could not list."""
+    if not unreadable:
+        return False
+    return path in unreadable or any(u.endswith("/") and path.startswith(u) for u in unreadable)
 
 
 def _sha256(path: Path) -> str:
@@ -80,14 +110,18 @@ def without_ignored(snap: dict[str, dict], root: Path) -> dict[str, dict]:
 def diff(
     old: dict[str, dict],
     new: dict[str, dict],
+    unreadable=(),
 ) -> dict[str, list[str]]:
     """
     Return {"created": [...], "deleted": [...], "modified": [...]}.
 
-    "modified" means same path, different sha256. All lists are sorted.
+    "modified" means same path, different sha256 (the fingerprint of its full contents,
+    so any change to a file is seen). All lists are sorted. A path either snapshot
+    could not read (`unreadable`) is left out: the witness cannot say what happened to it.
     """
-    old_keys = set(old)
-    new_keys = set(new)
+    skip = set(unreadable)
+    old_keys = {p for p in old if not unknown(p, skip)}
+    new_keys = {p for p in new if not unknown(p, skip)}
 
     created = sorted(new_keys - old_keys)
     deleted = sorted(old_keys - new_keys)

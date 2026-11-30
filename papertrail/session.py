@@ -23,9 +23,26 @@ def on_start(payload: dict, root: Path, home: Path) -> dict:
     session_id: str = payload.get("session_id", "unknown")
     ledger_path = root / ".papertrail" / "ledger.jsonl"
 
-    snap = witness.snapshot(root)
+    snap, unreadable = witness.read_project(root)
     return ledger.append(ledger_path, session_id, "witness",
-                         {"event": "start", "snapshot": snap, "ignore": IGNORE_RULE})
+                         _with_unreadable({"event": "start", "snapshot": snap, "ignore": IGNORE_RULE}, unreadable))
+
+
+def _with_unreadable(data: dict, unreadable: list[str], before: list[str] | None = None) -> dict:
+    """Add what the witness could not read, only when there is something to say."""
+    if unreadable:
+        data["unreadable"] = list(unreadable)
+    if before:
+        data["unreadable_before"] = list(before)
+    return data
+
+
+def _unreadable_of(entry: dict | None) -> list[str]:
+    """What the witness could not read in a snapshot record (empty for older records)."""
+    if entry is None:
+        return []
+    paths = entry["data"].get("unreadable")
+    return [p for p in paths if isinstance(p, str)] if isinstance(paths, list) else []
 
 
 _SNAPSHOT_EVENTS = ("start", "turn", "stop")
@@ -54,7 +71,7 @@ def on_turn_start(payload: dict, root: Path, home: Path) -> dict:
     """
     session_id: str = payload.get("session_id", "unknown")
     ledger_path = root / ".papertrail" / "ledger.jsonl"
-    snap = witness.snapshot(root)
+    snap, unreadable = witness.read_project(root)
     earlier = None
     for e in ledger.read(ledger_path):
         if (
@@ -64,11 +81,12 @@ def on_turn_start(payload: dict, root: Path, home: Path) -> dict:
             and "snapshot" in e["data"]
         ):
             earlier = e
-    turn_entry = ledger.append(ledger_path, session_id, "witness", {
+    turn_entry = ledger.append(ledger_path, session_id, "witness", _with_unreadable({
         "event": "turn", "snapshot": snap, "ignore": IGNORE_RULE,
-    })
+    }, unreadable))
     if earlier is not None:
-        diff = witness.diff(witness.without_ignored(earlier["data"]["snapshot"], root), snap)
+        unknown = set(unreadable) | set(_unreadable_of(earlier))
+        diff = witness.diff(witness.without_ignored(earlier["data"]["snapshot"], root), snap, unknown)
         if any(diff.values()):
             event = earlier["data"]["event"]
             between = {
@@ -97,7 +115,7 @@ def on_stop(payload: dict, root: Path, home: Path) -> dict:
     session_id: str = payload.get("session_id", "unknown")
     ledger_path = root / ".papertrail" / "ledger.jsonl"
 
-    snap_new = witness.snapshot(root)
+    snap_new, unreadable_new = witness.read_project(root)
     entries = ledger.read(ledger_path)
 
     # --- 1. Determine diff baseline ---
@@ -118,41 +136,48 @@ def on_stop(payload: dict, root: Path, home: Path) -> dict:
         if e["kind"] == "statement" and "witness_seq" in e.get("data", {})
     ]
     baseline_snap = None
+    baseline_entry = None
     baseline_label = "none"
     if witness_seqs_from_stmts:
         ref_seq = max(witness_seqs_from_stmts)
         for e in scope:
             if e["seq"] == ref_seq and e["kind"] == "witness":
+                baseline_entry = e
                 baseline_snap = e["data"]["snapshot"]
                 baseline_label = f"prev_stop_seq:{ref_seq}"
                 break
     elif turn_entry is not None:
+        baseline_entry = turn_entry
         baseline_snap = turn_entry["data"]["snapshot"]
         baseline_label = f"turn:{turn_entry['seq']}"
     else:
         for e in session_entries:
             if e["kind"] == "witness" and e["data"].get("event") == "start":
+                baseline_entry = e
                 baseline_snap = e["data"]["snapshot"]
                 baseline_label = "start"
                 break
+    unreadable_before = _unreadable_of(baseline_entry)
     # --- 2. Compute diff ---
     if baseline_snap is not None:
         # The baseline is read through today's rule too: an older snapshot, or one taken
         # before .gitignore changed, must not report skipped files as deleted.
-        diff = witness.diff(witness.without_ignored(baseline_snap, root), snap_new)
+        # What either snapshot could not read is left out: the witness cannot say what happened to it.
+        unknown = set(unreadable_new) | set(unreadable_before)
+        diff = witness.diff(witness.without_ignored(baseline_snap, root), snap_new, unknown)
     else:
         diff = {"created": [], "deleted": [], "modified": []}
 
     # --- 3. Append witness/stop entry ---
     stop_entry = ledger.append(
         ledger_path, session_id, "witness",
-        {
+        _with_unreadable({
             "event":    "stop",
             "snapshot": snap_new,
             "diff":     diff,
             "baseline": baseline_label,
             "ignore":   IGNORE_RULE,
-        },
+        }, unreadable_new, unreadable_before),
     )
     witness_seq = stop_entry["seq"]
 

@@ -1,6 +1,6 @@
 ---
 name: install
-description: Set up Paper Trail in a Kiro project, so every tool call is recorded and every session is checked by an independent witness. Use when the user wants to install, set up or repair Paper Trail.
+description: Set up Paper Trail in a Kiro project, so every tool call is recorded and every session is checked by a witness: a check of the files on disk, taken outside the agent's own account, on the same machine. Use when the user wants to install, set up or repair Paper Trail.
 ---
 
 # Install Paper Trail in a project

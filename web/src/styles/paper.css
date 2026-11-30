@@ -112,6 +112,26 @@ svg, img { max-width: 100%; }
   color: var(--stage-ink);
 }
 .page-header__lede { margin: 0; max-width: 62ch; color: var(--stage-muted); }
+.page-header__why { margin-bottom: 0.4rem; }
+
+/* the key to the stamps: always on the page, on a paper card (stamp ink is blended into
+   the paper below it, so on the dark stage it would vanish); the rows wrap on a phone */
+.stamp-legend {
+  list-style: none;
+  margin: 0.7rem 0 0;
+  padding: 0.5rem 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.35rem 1rem;
+  max-width: 62rem;
+  font-size: 0.85rem;
+  color: var(--ink);
+  background: var(--paper-bg);
+  border-radius: 0.5rem;
+}
+.stamp-legend__item { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.55rem; min-width: 0; }
+.stamp-legend__item .stamp { flex: none; }
+.stamp-legend__meaning { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; }
 
 .notice {
   margin: 0 0 0.8rem;

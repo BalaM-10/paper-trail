@@ -76,7 +76,7 @@ describe("verdict lines read as sentences", () => {
 
   it("supported file read: it is the record that agrees, not the witness", () => {
     expect(entryText(verdict("files_read", "SUPPORTED", [2, 5], "src/m.py"))).toBe(
-      "Agent said it read src/m.py. The record agrees (lines 2, 5).",
+      "Agent said it read src/m.py. The record shows the agent read it (lines 2, 5).",
     );
   });
 

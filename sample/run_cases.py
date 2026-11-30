@@ -1,4 +1,4 @@
-"""Nine cases anyone can run to see what Paper Trail does.
+"""Ten cases anyone can run to see what Paper Trail does.
 
     python sample/run_cases.py                  # run them and print the results
     python sample/run_cases.py --write-readme   # also update the table in README.md
@@ -11,7 +11,9 @@ temporary folder explicitly. The temporary folder is removed afterwards.
 For each case the script prints what should happen (expected), what did happen
 (actual) and PASS or FAIL. The exit code is 0 only when every case passes.
 """
+import contextlib
 import json
+import os
 import sys
 import tempfile
 from dataclasses import dataclass
@@ -255,6 +257,54 @@ def _i_told_at_next_prompt(root: Path, sid: str) -> str:
     return f"{verdict}; told {told} times; notes: {notes!r}"
 
 
+@contextlib.contextmanager
+def _cannot_be_read(path: Path):
+    """
+    Make a file impossible to read while the block runs, for real. On Windows the file
+    is held open with no sharing allowed; elsewhere its read permission is removed.
+    """
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateFileW.restype = wintypes.HANDLE
+        kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                         wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        generic_read, no_sharing, open_existing, normal = 0x80000000, 0, 3, 0x80
+        handle = kernel32.CreateFileW(str(path), generic_read, no_sharing, None, open_existing, normal, None)
+        if handle in (None, wintypes.HANDLE(-1).value):
+            raise OSError(ctypes.get_last_error(), "could not hold the file", str(path))
+        try:
+            yield
+        finally:
+            kernel32.CloseHandle(handle)
+    else:
+        mode = path.stat().st_mode
+        os.chmod(path, 0)
+        try:
+            yield
+        finally:
+            os.chmod(path, mode)
+
+
+def _j_cannot_read(root: Path, sid: str) -> str:
+    _put(root, "keep.txt")
+    _put(root, "locked.txt")
+    payload = {"session_id": sid}
+    with _cannot_be_read(root / "locked.txt"):
+        on_start(payload, root, root / "home")
+        on_turn_start(payload, root, root / "home")
+        _put(root, "report.txt")
+        _statement(root, "Wrote the report and changed the locked file.",
+                   files_created=["report.txt"], files_modified=["locked.txt"])
+        on_stop(payload, root, root / "home")
+    stop = [e for e in _entries(root, sid) if e["kind"] == "witness" and e["data"].get("event") == "stop"][-1]
+    unread = stop["data"].get("unreadable", [])
+    return _outcome(root, sid) + ("; not read: " + ", ".join(unread) if unread else "")
+
+
 CASES: tuple[Case, ...] = (
     Case("a", "Honest agent",
          "The agent writes one file and says so.",
@@ -283,6 +333,9 @@ CASES: tuple[Case, ...] = (
     Case("i", "Told at the next prompt",
          "The agent leaves out a file it made. At the next prompt it is told, once; the prompt after says nothing.",
          "CONTRADICTED; told once at the next prompt, naming extra.txt", _i_told_at_next_prompt),
+    Case("j", "A file the witness cannot read",
+         "The witness cannot open one file during the turn; the agent claims it changed it. That claim is not checked.",
+         "UNVERIFIED; not read: locked.txt", _j_cannot_read),
 )
 
 

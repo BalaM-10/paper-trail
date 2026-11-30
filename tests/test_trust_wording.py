@@ -33,7 +33,7 @@ def _section(title: str) -> str:
 def test_what_this_proves_and_what_it_doesnt():
     text = _flat(_section("What this proves, and what it doesn't"))
     for phrase in (
-        "Which files were created, changed or deleted in each turn, checked against a snapshot taken outside the agent's own log",
+        "Which files were created, changed or deleted in each turn, checked against a snapshot of the files on disk, taken outside the agent's own account, on the same machine",
         "Whether each item in the agent's statement matches",
         "Whether the record was edited after it was written",
         "That the code is correct",

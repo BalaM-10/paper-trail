@@ -121,7 +121,7 @@ def test_a_file_tool_read_comes_first_and_keeps_its_own_sentence(tmp_path):
     verdict = _reads(tmp_path)["a.txt"]
     assert verdict["evidence_seq"] == [tool["seq"]]
     assert "named_by" not in verdict
-    assert spool.verdict_sentence(verdict).endswith(f"The record agrees (line {tool['seq']}).")
+    assert spool.verdict_sentence(verdict).endswith(f"The record shows the agent read it (line {tool['seq']}).")
 
 
 def test_nothing_names_the_file_so_it_stays_unverified(tmp_path):

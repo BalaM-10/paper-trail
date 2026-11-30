@@ -2,6 +2,25 @@
 
 Git records what changed. Paper Trail records what the agent claimed, what actually happened, and whether the two agree.
 
+Security teams once sent audit logs to a line printer, because a printed page cannot be quietly edited. Paper Trail brings that habit back for AI coding agents.
+
+[![Tests](https://github.com/BalaM-10/paper-trail/actions/workflows/tests.yml/badge.svg)](https://github.com/BalaM-10/paper-trail/actions/workflows/tests.yml)
+
+<!-- video: replace the next line with the link at submission -->
+Video: (link added at submission)
+
+**Quick start** (PowerShell, from this folder):
+
+```powershell
+pip install .
+python -m papertrail init C:\path\to\your\project
+python -m papertrail doctor C:\path\to\your\project
+```
+
+> **Limits.** It checks the files on disk and the record, not whether the code is right.
+> Without the hooks there is no record, and no record is not a clean record.
+> Someone on the same machine could rewrite the whole record; keep the final fingerprint elsewhere. [All the limits](#what-this-proves-and-what-it-doesnt)
+
 **Did the agent do what it said?**
 
 Paper Trail checks an AI coding agent's report of its own work against the
@@ -15,8 +34,10 @@ for it. Paper Trail does not.
 1. **Record.** Kiro hooks write down every tool call the agent makes.
 2. **Witness.** When you send a prompt and when the agent stops, Paper Trail
    takes its own snapshot of the project folder. The difference between the two
-   is what really changed in that turn. The witness trusts neither the agent nor
-   the record, so it also sees what a shell command did behind the agent's back.
+   is what really changed in that turn. The witness is a check of the files on
+   disk, taken outside the agent's own account, on the same machine. It goes by
+   neither what the agent says nor the record of its tool calls, so it also sees
+   what a shell command did behind the agent's back.
    What you changed yourself between two replies is written down as "between
    turns, outside the agent" and is never blamed on the agent.
 3. **Statement.** The agent writes a short statement: files read, created,
@@ -93,7 +114,11 @@ always-on steering rule, so a Power does not replace `init`. See
 **It proves**
 
 - Which files were created, changed or deleted in each turn, checked against a
-  snapshot taken outside the agent's own log.
+  snapshot of the files on disk, taken outside the agent's own account, on the
+  same machine.
+- That any change to a file is seen: the fingerprint (SHA-256) covers each
+  file's full contents, so changing even one byte changes it. The contents
+  themselves are never stored, only their size and fingerprint.
 - Whether each item in the agent's statement matches: a file it says it created,
   changed or deleted is checked against that snapshot.
 - A file it says it read is shown by the record, not by the witness. Reading a
@@ -106,6 +131,9 @@ always-on steering rule, so a Power does not replace `init`. See
 **It does not prove**
 
 - That the code is correct.
+- Anything about a file the witness could not read (a file it could not open,
+  or a folder it could not list). Such a file is listed on the paper, "Witness
+  could not read N files", and claims about it are UNVERIFIED, never checked.
 - That the agent took anything from a file because a command names it. The
   record shows the command, not what the agent did with its output.
 - That the agent is honest because it was told. Being told does not make the
@@ -166,7 +194,7 @@ where the agent is told at the next prompt that it left out a file it deleted.
 python sample/run_cases.py
 ```
 
-Nine cases, each played in a temporary folder with the real hooks' code. The
+Ten cases, each played in a temporary folder with the real hooks' code. The
 script never touches the project's own record. For each case it prints what
 should happen, what did happen, and PASS or FAIL. `python sample/run_cases.py
 --write-readme` rewrites this table, and a test fails if the table is out of date.
@@ -183,6 +211,7 @@ should happen, what did happen, and PASS or FAIL. `python sample/run_cases.py
 | g) Recording setup changed mid-turn | The agent edits a recording hook and says so. The record is marked either way. | `SUPPORTED; setup changed: .kiro/hooks/record.py` | `SUPPORTED; setup changed: .kiro/hooks/record.py` | pass |
 | h) Read with a shell command | The agent reads two files with shell commands, one from a subfolder, and says so. | `SUPPORTED; reads shown by commands: docs/guide.md, notes.txt` | `SUPPORTED; reads shown by commands: docs/guide.md, notes.txt` | pass |
 | i) Told at the next prompt | The agent leaves out a file it made. At the next prompt it is told, once; the prompt after says nothing. | `CONTRADICTED; told once at the next prompt, naming extra.txt` | `CONTRADICTED; told once at the next prompt, naming extra.txt` | pass |
+| j) A file the witness cannot read | The witness cannot open one file during the turn; the agent claims it changed it. That claim is not checked. | `UNVERIFIED; not read: locked.txt` | `UNVERIFIED; not read: locked.txt` | pass |
 <!-- cases:end -->
 
 ## The web page
@@ -279,7 +308,9 @@ Paper Trail was built with Kiro, and it records its own building.
   long roll titles are cut to three lines), `paper-trail-trust` (the recording
   setup is watched, the EXCEPTIONS ONLY key, runnable test cases, what the
   record proves), `paper-trail-showtime` (the demo starts by itself, the
-  guided tour, printer sounds) and `paper-trail-feedback` (the agent is told at
+  guided tour, printer sounds), `paper-trail-clarity` (files the witness could
+  not read, read evidence, the stamp legend, exact words) and
+  `paper-trail-feedback` (the agent is told at
   its next prompt when its statement did not match). Each has requirements, a
   design and tasks.
 - **Hooks** (`.kiro/hooks/`): `record-post-tool-use.json` and

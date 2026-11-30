@@ -9,6 +9,7 @@ import type { DisplayEntry } from "./synthesiseUndeclared";
     - a between-turns line,
     - a line saying the recording setup changed,
     - a line saying the agent was told, at this prompt, about its last statement,
+    - a line saying the witness could not read some files,
     - the line where the paper is torn (the record was edited after it was written).
   Everything else is hidden, and the page says how many lines that is.
 */
@@ -20,6 +21,7 @@ export function isException(entry: DisplayEntry, brokenAt: number | null): boole
   if (!entry._synthetic && brokenAt !== null && entry.seq === brokenAt) return true;
   switch (entry.kind) {
     case "undeclared":
+    case "unreadable":
       return true;
     case "verdict":
       return entry.data.verdict !== "SUPPORTED";

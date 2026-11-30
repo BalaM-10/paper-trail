@@ -32,6 +32,7 @@ export const PrintReport = memo(function PrintReport({ sessionId, turn, title, c
   const between = lines.filter((l) => l.kind === "witness" && l.data.event === "between_turns");
   const setup = lines.filter(isSetupChanged);
   const told = lines.filter(isTold);
+  const unreadable = lines.filter((l) => l.kind === "unreadable");
   const last = overall[overall.length - 1];
   const silent = last !== undefined && last.data.verdict === "NO_STATEMENT";
 
@@ -46,6 +47,11 @@ export const PrintReport = memo(function PrintReport({ sessionId, turn, title, c
       </p>
       {setup.map((l) => (
         <p key={l.seq} className="print-setup">
+          {entryText(l)}
+        </p>
+      ))}
+      {unreadable.map((l) => (
+        <p key={l.seq} className="print-between print-unreadable">
           {entryText(l)}
         </p>
       ))}

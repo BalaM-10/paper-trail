@@ -43,10 +43,29 @@ def test_every_path_in_the_readme_exists(token):
         assert _exists_somewhere(token), token
 
 
+def _heading_anchors() -> set[str]:
+    """The anchors GitHub makes from the README's headings: lower case, spaces to "-", most punctuation dropped."""
+    anchors = set()
+    for heading in re.findall(r"^#{1,6} (.+)$", README, re.M):
+        slug = re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+        anchors.add(slug)
+    return anchors
+
+
 def test_markdown_links_point_at_real_places():
+    anchors = _heading_anchors()
     for target in re.findall(r"\]\(([^)]+)\)", README):
-        if not target.startswith("http"):
+        if target.startswith("http"):
+            continue
+        if target.startswith("#"):
+            assert target[1:] in anchors, f"{target} names no heading of the README"
+        else:
             assert (ROOT / target).exists(), target
+
+
+def test_a_link_to_a_heading_that_is_not_there_is_noticed():
+    assert "what-this-proves-and-what-it-doesnt" in _heading_anchors()
+    assert "no-such-heading" not in _heading_anchors()
 
 
 def test_every_script_the_readme_runs_exists():

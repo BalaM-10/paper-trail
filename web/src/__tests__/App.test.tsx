@@ -215,7 +215,7 @@ describe("replay to the end", () => {
     const readTool = sessionOf(SESSION_A).find((e) => e.data.tool_name === "read_file")!;
     const stop = witnessStopSeq(SESSION_A);
     expect(
-      within(paper).getByText(`Agent said it read src/main.py. The record agrees (line ${readTool.seq}).`),
+      within(paper).getByText(`Agent said it read src/main.py. The record shows the agent read it (line ${readTool.seq}).`),
     ).toBeInTheDocument();
     expect(
       within(paper).getByText(`Agent said it created docs/notes.md. Witness agrees (line ${stop}).`),

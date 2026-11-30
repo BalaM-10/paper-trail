@@ -46,7 +46,7 @@ export function verdictSentence(d: Record<string, unknown>): string {
         const several = Array.isArray(d.evidence_seq) && d.evidence_seq.length > 1;
         return `${said} The record shows ${several ? "commands that name it" : "a command that names it"}${where}.`;
       }
-      return `${said} ${d.claim === "files_read" ? "The record agrees" : "Witness agrees"}${where}.`;
+      return `${said} ${d.claim === "files_read" ? "The record shows the agent read it" : "Witness agrees"}${where}.`;
     case "CONTRADICTED":
       return `${said} Witness says otherwise${where}.`;
     default:
@@ -76,6 +76,13 @@ export function betweenTurnsText(d: Record<string, unknown>): string {
       : `Between turns, outside the agent: ${listing}.`;
   const setup = listOf(d.setup_changed).filter((f) => typeof f === "string");
   return setup.length > 0 ? `${text} The recording setup changed: ${setup.join(", ")}.` : text;
+}
+
+/** The line after a snapshot that could not read some files. Twin of unreadable_text. */
+export function unreadableText(paths: unknown): string {
+  const named = listOf(paths).filter((p) => typeof p === "string");
+  const count = named.length === 1 ? "1 file" : `${named.length} files`;
+  return `Witness could not read ${count}: ${named.slice(0, 5).join(", ")}. Claims about them are not checked.`;
 }
 
 /** The quiet line at the start of a turn: the agent was told about its last statement. Twin of told_text. */
@@ -208,6 +215,8 @@ export function entryText(entry: Entry): string {
 
     case "undeclared":
       return undeclaredText(d as unknown as UndeclaredItem);
+    case "unreadable":
+      return unreadableText(d.paths);
 
     case "error":
       return `Something went wrong: ${String(d.error ?? "unknown error")}.`;

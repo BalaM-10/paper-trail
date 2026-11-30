@@ -71,7 +71,7 @@ def verdict_sentence(d: dict) -> str:
             several = len(_list(d.get("evidence_seq"))) > 1
             shown = "commands that name it" if several else "a command that names it"
             return f"{said} The record shows {shown}{where}."
-        who = "The record agrees" if d.get("claim") == "files_read" else "Witness agrees"
+        who = "The record shows the agent read it" if d.get("claim") == "files_read" else "Witness agrees"
         return f"{said} {who}{where}."
     if verdict == "CONTRADICTED":
         return f"{said} Witness says otherwise{where}."
@@ -106,6 +106,13 @@ def between_turns_text(d: dict) -> str:
     if setup:
         text += f" The recording setup changed: {', '.join(setup)}."
     return text
+
+
+def unreadable_text(paths) -> str:
+    """The line after a snapshot that could not read some files. Twin of unreadableText."""
+    named = [p for p in _list(paths) if isinstance(p, str)]
+    count = f"{len(named)} file" if len(named) == 1 else f"{len(named)} files"
+    return f"Witness could not read {count}: {', '.join(named[:5])}. Claims about them are not checked."
 
 
 def told_text(d: dict) -> str:
@@ -191,6 +198,8 @@ def entry_text(entry: dict) -> str:
 
     if kind == "undeclared":
         return undeclared_text(d)
+    if kind == "unreadable":
+        return unreadable_text(d.get("paths"))
 
     if kind == "error":
         return f"Something went wrong: {d.get('error', 'unknown error')}."
@@ -220,13 +229,18 @@ def _printed_text(entry: dict) -> str:
 
 
 def _numbered_lines(session_entries: list[dict]) -> list[tuple[str, str]]:
-    """(number, text) for each printed line; undeclared lines go just before the overall line."""
+    """
+    (number, text) for each printed line. Undeclared lines go just before the overall line;
+    the "could not read" line goes just after the snapshot that could not read the files.
+    """
     rows: list[tuple[str, str]] = []
     for e in session_entries:
         if is_overall(e):
             for item in e["data"].get("undeclared", []):
                 rows.append(("!", undeclared_text(item)))
         rows.append((str(e["seq"]), _printed_text(e)))
+        if e["kind"] == "witness" and _list(e["data"].get("unreadable")):
+            rows.append(("!", unreadable_text(e["data"]["unreadable"])))  # right after its snapshot
     return rows
 
 

@@ -18,6 +18,47 @@ def _norm(p: str) -> str:
     return p
 
 
+#: The tools that read a file, and the fields of their input that hold the path. Only
+#: these are evidence that a file was read: a name in any other field (a description,
+#: a search, a written file's path, a web address) is not. Writing a file is not reading it.
+READ_TOOLS: frozenset[str] = frozenset({
+    "read_file", "readFile", "read_multiple_files", "readMultipleFiles", "fs_read", "fsRead",
+})
+PATH_FIELDS: tuple[str, ...] = ("path", "paths", "file_path", "filePath", "filePaths")
+
+
+def _read_paths(tool_input: dict) -> list[str]:
+    """The paths in a file-reading tool's path fields (a string or a list of strings)."""
+    found: list[str] = []
+    for field in PATH_FIELDS:
+        value = tool_input.get(field)
+        if isinstance(value, str):
+            found.append(value)
+        elif isinstance(value, list):
+            found.extend(v for v in value if isinstance(v, str))
+    return found
+
+
+def _unknown_paths(witness_entry: dict | None) -> set[str]:
+    """
+    What the witness could not read, in the stop it checks or in the snapshot it was
+    compared with (normalised as claims are). Empty for records written before this.
+    """
+    if witness_entry is None:
+        return set()
+    paths: set[str] = set()
+    for field in ("unreadable", "unreadable_before"):
+        value = witness_entry["data"].get(field)
+        if isinstance(value, list):
+            paths.update(_norm(v).removeprefix("./") for v in value if isinstance(v, str))
+    return paths
+
+
+def _is_unknown(path: str, unknown: set[str]) -> bool:
+    key = _norm(path).removeprefix("./")
+    return key in unknown or any(u.endswith("/") and key.startswith(u) for u in unknown)
+
+
 def _in_excluded(path: str) -> bool:
     """True if any path segment is in EXCLUDE."""
     return any(seg in EXCLUDE for seg in _norm(path).split("/"))
@@ -132,10 +173,11 @@ def verify(
         default=None,
     )
     # Two kinds of evidence for a read, kept apart because they say different things:
-    # a file tool was given the path (tool_path_index), or a shell command names the
-    # file (command_path_index, see papertrail/commands.py). A shell call is a tool call
-    # whose input has a text `command`; its other fields (cwd, description) are not
-    # evidence of a read.
+    # a file-reading tool was given the path in its path field (tool_path_index; see
+    # READ_TOOLS and PATH_FIELDS), or a shell command names the file (command_path_index,
+    # see papertrail/commands.py). A shell call is a tool call whose input has a text
+    # `command`; its other fields (cwd, description) are not evidence of a read, and
+    # neither is any other field of any other tool.
     tool_path_index: dict[str, list[int]] = {}
     command_path_index: dict[str, list[int]] = {}
     for e in ledger_entries:
@@ -152,9 +194,10 @@ def verify(
             for named in named_paths(command, cwd):
                 command_path_index.setdefault(_norm(named), []).append(e["seq"])
             continue
-        for v in ti.values():
-            if isinstance(v, str):
-                tool_path_index.setdefault(_norm(v), []).append(e["seq"])
+        if e["data"].get("tool_name") not in READ_TOOLS:
+            continue
+        for v in _read_paths(ti):
+            tool_path_index.setdefault(_norm(v).removeprefix("./"), []).append(e["seq"])
 
     # ------------------------------------------------------------------ #
     # Verdict table                                                        #
@@ -167,9 +210,18 @@ def verify(
         "files_modified": norm_modified,
         "files_deleted":  norm_deleted,
     }
+    # The witness could not read these: a claim about them is not checked either way.
+    unknown = _unknown_paths(witness_entry)
     for claim_key, norm_set in claim_map.items():
         for path in statement.get(claim_key, []):
-            if not has_diff:
+            if _is_unknown(path, unknown):
+                verdicts.append({
+                    "path":         path,
+                    "claim":        claim_key,
+                    "verdict":      "UNVERIFIED",
+                    "evidence_seq": [],
+                })
+            elif not has_diff:
                 verdicts.append({
                     "path":         path,
                     "claim":        claim_key,
@@ -204,6 +256,14 @@ def verify(
     # cannot see it: only the record can. A file tool comes first; a command that names
     # the file is the next best, and the verdict says which it was.
     for path in statement.get("files_read", []):
+        if _is_unknown(path, unknown):
+            verdicts.append({
+                "path":         path,
+                "claim":        "files_read",
+                "verdict":      "UNVERIFIED",
+                "evidence_seq": [],
+            })
+            continue
         key = _norm(path).removeprefix("./")
         seqs = tool_path_index.get(_norm(path), []) or tool_path_index.get(key, [])
         by_command = sorted(set(command_path_index.get(key, [])))
@@ -246,7 +306,7 @@ def verify(
             ("deleted",  raw_diff.get("deleted",  [])),
         ):
             for p in paths:
-                if _norm(p) not in all_claimed:
+                if _norm(p) not in all_claimed and not _is_unknown(p, unknown):
                     undeclared.append({"path": p, "change": change})
 
     # ------------------------------------------------------------------ #

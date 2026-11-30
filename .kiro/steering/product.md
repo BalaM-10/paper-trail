@@ -16,7 +16,8 @@ side effects (for example, a shell command or script that deletes a file).
 
 ## How it works
 1. Recorder. Kiro agent hooks append every tool call to the ledger.
-2. Witness. An independent snapshot of the project folder is taken when a
+2. Witness. A snapshot of the project folder, a check of the files on disk
+   taken outside the agent's own account, on the same machine, is taken when a
    session starts and when the agent stops. The difference between the two is
    the ground truth of what changed on disk. The witness never trusts the
    agent or the recorder.
@@ -41,7 +42,8 @@ line and the missing file.
 
 ## Principles
 - Evidence over claims. A verdict must cite ledger entries or witness facts.
-- The witness is independent. It reads the disk directly.
+- The witness is a check of the files on disk, taken outside the agent's own
+  account, on the same machine. It reads the disk directly.
 - Append-only. Ledger entries are never edited or removed. Tampering breaks
   the hash chain and the printout shows where.
 - Plain language in the interface. No jargon on screen.
