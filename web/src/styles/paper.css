@@ -32,6 +32,7 @@
   --key-red-edge: #5e1111;
   --key-on: #22301f;
   --key-on-ink: #e8f5df;
+  --key-on-hover: #2f4229; /* a key that is on, under the mouse: still dark, a touch lighter */
   --lcd-bg: #16241a;
   --lcd-ink: #b8f5b0;
   --lcd-warn: #ff9e94;
@@ -489,9 +490,17 @@ select:focus-visible {
   border-bottom-width: 1px;
   box-shadow: 0 0 1px rgba(0, 0, 0, 0.6), inset 0 2px 5px rgba(0, 0, 0, 0.45);
 }
-.key[aria-pressed="true"] {
+/* A key that is on stays dark with pale words, also with the keyboard on it and under the
+   mouse: the plain hover rule above would give it the light key face and hide its label. */
+.key[aria-pressed="true"],
+.key[aria-pressed="true"]:focus-visible {
   color: var(--key-on-ink);
   background: var(--key-on);
+  border-color: #0d140c;
+}
+.key[aria-pressed="true"]:hover:not(:disabled) {
+  color: var(--key-on-ink);
+  background: var(--key-on-hover);
   border-color: #0d140c;
 }
 .key--red {
@@ -499,7 +508,7 @@ select:focus-visible {
   background: linear-gradient(#c43b39, var(--key-red));
   border-color: var(--key-red-edge);
 }
-.key--red:hover:not(:disabled) { background: linear-gradient(#d34745, #b02b29); }
+.key--red:hover:not(:disabled) { background: linear-gradient(#c94240, #b02b29); }
 .key--wide { padding-inline: 1.2rem; }
 .key:disabled { opacity: 0.5; cursor: not-allowed; }
 
