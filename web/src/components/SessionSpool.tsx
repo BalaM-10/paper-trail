@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { turnLabel, type Roll } from "../lib/rolls";
 import type { Source } from "../hooks/useEntries";
+import { canCheckRoll } from "../lib/turnState";
 import { Stamp } from "./Stamp";
 
 type Props = {
@@ -18,8 +19,7 @@ export function SessionSpool({ meta, selected, source, onSelect, onVerified }: P
   const [failed, setFailed] = useState(false);
 
   // Only the running API can check a statement; the static demo is already checked.
-  const canCheck =
-    source === "api" && meta.hasUnverifiedStatement && meta.statementIndex !== null;
+  const canCheck = canCheckRoll(meta, source);
 
   async function check() {
     setBusy(true);

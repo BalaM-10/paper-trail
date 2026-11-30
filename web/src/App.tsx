@@ -31,6 +31,7 @@ import { exceptionsOnly } from "./lib/exceptions";
 import { splitRolls, turnLabel } from "./lib/rolls";
 import { audioConstructor, createSounder, soundAvailable, type Sounder } from "./lib/sound";
 import { stopLabel, tourStops } from "./lib/tour";
+import { turnStateOf } from "./lib/turnState";
 import { synthesiseUndeclared } from "./lib/synthesiseUndeclared";
 
 const NO_ENTRIES: Entry[] = [];
@@ -331,6 +332,7 @@ export default function App({ repoUrl = __REPO_URL__ }: { repoUrl?: string } = {
               overallVerdict={selectedRoll?.overallVerdict ?? null}
               setupChanged={rollSetupChanged(sessionEntries)}
               autoStart={autoStartPending}
+              turnState={turnStateOf(selectedRoll, source)}
               tour={tourView}
             />
 

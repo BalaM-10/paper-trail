@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import type { ReplayState } from "../hooks/useReplay";
 import type { Source } from "../hooks/useEntries";
+import type { TurnState } from "../lib/turnState";
 
 export type Expression = "calm" | "pleased" | "alarmed" | "wary";
 
@@ -24,6 +25,8 @@ export type GhostInput = {
   setupChanged?: boolean;
   /** The demo will start printing by itself unless the visitor touches the page first. */
   autoStart?: boolean;
+  /** Why the roll has a verdict or not (lib/turnState.ts). */
+  turnState?: TurnState | null;
 };
 
 /** What the clerk shows while he leads the tour. */
@@ -137,10 +140,22 @@ export function ghostFor(i: GhostInput): { expression: Expression; message: stri
             message: "Some claims couldn't be confirmed, which isn't the same as wrong. Pick another session.",
           };
         default:
-          return {
-            expression: "calm",
-            message: "All printed, but no verdict yet. Click 'Check this statement' to get one.",
-          };
+          // No verdict. Say why, and mention the check button only when it is on the page.
+          switch (i.turnState) {
+            case "checkable":
+              return {
+                expression: "calm",
+                message: "All printed, but no verdict yet. Click 'Check this statement' to get one.",
+              };
+            case "nothing-changed":
+              return { expression: "calm", message: "Nothing changed in this turn, so there is nothing to check." };
+            case "unfinished":
+              return { expression: "calm", message: "This turn never finished, so it has no verdict." };
+            case "in-progress":
+              return { expression: "calm", message: "This turn has not finished yet, so it has no verdict." };
+            default:
+              return { expression: "calm", message: "All printed. This statement has not been checked yet." };
+          }
       }
   }
 }

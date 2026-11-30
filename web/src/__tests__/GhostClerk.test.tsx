@@ -34,7 +34,8 @@ const STATES: [string, Partial<GhostInput>, Expression, RegExp][] = [
   ["done, UNVERIFIED", { replayState: "done", overallVerdict: "UNVERIFIED" }, "calm", /couldn't be confirmed/],
   ["done, NO_STATEMENT", { replayState: "done", overallVerdict: "NO_STATEMENT" }, "alarmed", /said nothing\. Click a red circle/],
   ["the build record is not published", { source: "build-missing", hasRecords: false, hasSession: false }, "calm", /build record isn't published yet\. Click Demo/],
-  ["done, no verdict yet", { source: "api", replayState: "done" }, "calm", /Check this statement/],
+  ["done, no verdict yet, the check button on the page", { source: "api", replayState: "done", turnState: "checkable" }, "calm", /Click .Check this statement. to get one/],
+  ["done, nothing changed in this turn", { replayState: "done", turnState: "nothing-changed" }, "calm", /^Nothing changed in this turn, so there is nothing to check\.$/],
   ["line picked", { tamperTarget: 10 }, "calm", /Line 10 picked\. Click TAMPER/],
   ["torn after tampering", { chainOk: false, brokenAt: 10, tampered: true }, "alarmed", /Someone's been at the paper\. Click RESTORE/],
   ["torn on disk", { chainOk: false, brokenAt: 7, tampered: false }, "alarmed", /Torn at line 7/],
@@ -94,6 +95,40 @@ describe("when the recording setup changed", () => {
       .querySelector('[data-part="mouth"]')!
       .getAttribute("d");
     expect(mouth).not.toBe(smile);
+  });
+});
+
+describe("a roll with no verdict", () => {
+  const done = (turnState: GhostInput["turnState"], source: GhostInput["source"] = "demo") =>
+    say({ source, replayState: "done", overallVerdict: null, turnState });
+
+  it.each([
+    ["nothing-changed", "Nothing changed in this turn, so there is nothing to check."],
+    ["unfinished", "This turn never finished, so it has no verdict."],
+    ["in-progress", "This turn has not finished yet, so it has no verdict."],
+    ["unchecked", "All printed. This statement has not been checked yet."],
+    ["checkable", "All printed, but no verdict yet. Click 'Check this statement' to get one."],
+  ] as const)("%s: says exactly why, with the calm face", (turnState, message) => {
+    expect(done(turnState)).toEqual({ expression: "calm", message });
+  });
+
+  it("names the check button only when it is on the page", () => {
+    for (const state of ["nothing-changed", "unfinished", "in-progress", "unchecked", null, undefined] as const) {
+      expect(done(state).message).not.toMatch(/Check this statement/);
+    }
+    expect(done("checkable", "api").message).toMatch(/Check this statement/);
+  });
+
+  it("uses no word the page may not show, and stays short", () => {
+    for (const state of ["nothing-changed", "unfinished", "in-progress", "unchecked", "checkable"] as const) {
+      const { message } = done(state);
+      expect(message).not.toMatch(BANNED);
+      expect(message.length).toBeLessThanOrEqual(96);
+    }
+  });
+
+  it("only speaks of it once the replay has ended", () => {
+    expect(say({ replayState: "playing", turnState: "nothing-changed" }).message).toMatch(/^Printing/);
   });
 });
 
